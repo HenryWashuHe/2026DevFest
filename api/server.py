@@ -1,0 +1,396 @@
+"""FastAPI backend — ties together audio → DSP → spectrogram → LangGraph multi-agent pipeline."""
+
+import asyncio
+import logging
+import os
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("auscultai")
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, field_validator
+
+from audio.capture import load_wav
+from audio.dsp import process_audio
+from audio.spectrogram import audio_to_spectrogram_image
+from gemini.events import EventBus
+from gemini.graph import run_diagnosis, run_diagnosis_streaming
+
+
+@asynccontextmanager
+async def lifespan(application):
+    """Start background tasks on startup, clean up on shutdown."""
+    cleanup_task = asyncio.create_task(_cleanup_expired_sessions())
+    yield
+    cleanup_task.cancel()
+
+
+app = FastAPI(title="AuscultAI", version="0.1.0", lifespan=lifespan)
+
+ALLOWED_ORIGINS = os.getenv(
+    "CORS_ORIGINS", "http://localhost:5173,http://localhost:4173"
+).split(",")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["POST", "GET", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+# Max upload size: 50 MB
+MAX_AUDIO_SIZE = 50 * 1024 * 1024
+ALLOWED_AUDIO_TYPES = {"audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "application/octet-stream"}
+
+
+SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL_SECONDS", "1800"))  # 30 min default
+
+
+@dataclass
+class SessionState:
+    """Tracks session state for follow-up rounds."""
+
+    patient_context: dict
+    spectrogram_path: str
+    conversation_history: list[dict] = field(default_factory=list)
+    round_count: int = 0
+    latest_analysis: dict | None = None
+    created_at: float = field(default_factory=time.time)
+    last_accessed: float = field(default_factory=time.time)
+
+    def touch(self):
+        self.last_accessed = time.time()
+
+    @property
+    def is_expired(self) -> bool:
+        return (time.time() - self.last_accessed) > SESSION_TTL_SECONDS
+
+
+# In-memory session store
+sessions: dict[str, SessionState] = {}
+
+SPECTROGRAM_DIR = Path(tempfile.gettempdir()) / "auscultai_spectrograms"
+SPECTROGRAM_DIR.mkdir(exist_ok=True)
+
+
+async def _cleanup_expired_sessions():
+    """Background task: evict expired sessions and their temp files."""
+    while True:
+        await asyncio.sleep(300)  # run every 5 min
+        expired = [sid for sid, s in sessions.items() if s.is_expired]
+        for sid in expired:
+            session = sessions.pop(sid, None)
+            if session:
+                # Clean up spectrogram and audio temp files
+                for suffix in ("_spec.png", ".wav"):
+                    path = Path(session.spectrogram_path.replace("_spec.png", suffix))
+                    path.unlink(missing_ok=True)
+                logger.info("Evicted expired session %s", sid)
+        if expired:
+            logger.info("Cleaned up %d expired sessions", len(expired))
+
+
+
+
+class FollowUpRequest(BaseModel):
+    session_id: str
+    answers: dict[str, str]
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_session_id(cls, v: str) -> str:
+        try:
+            uuid.UUID(v)
+        except ValueError as err:
+            raise ValueError("Invalid session ID format") from err
+        return v
+
+
+def _get_session(session_id: str) -> SessionState:
+    """Look up session by ID, touch it, or raise 404."""
+    session = sessions.get(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if session.is_expired:
+        sessions.pop(session_id, None)
+        raise HTTPException(status_code=404, detail="Session expired")
+    session.touch()
+    return session
+
+
+async def _validate_and_save_audio(audio_file: UploadFile, session_id: str) -> Path:
+    """Validate audio upload and save to temp directory."""
+    if audio_file.content_type and audio_file.content_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio format: {audio_file.content_type}")
+
+    content = await audio_file.read()
+    if len(content) > MAX_AUDIO_SIZE:
+        raise HTTPException(status_code=400, detail="Audio file too large (max 50 MB)")
+    if len(content) == 0:
+        raise HTTPException(status_code=400, detail="Audio file is empty")
+
+    audio_temp = SPECTROGRAM_DIR / f"{session_id}.wav"
+    audio_temp.write_bytes(content)
+    return audio_temp
+
+
+def _process_audio_file(audio_path: str) -> tuple:
+    """Run the audio DSP pipeline and return (image_path, patient_duration)."""
+    audio, sample_rate = load_wav(audio_path)
+    duration = len(audio) / sample_rate
+    logger.info("Audio loaded: %.1fs at %dHz (%d samples)", duration, sample_rate, len(audio))
+    filtered_audio = process_audio(audio, sample_rate)
+    spectrogram_path = audio_path.replace(".wav", "_spec.png")
+    _, image_path = audio_to_spectrogram_image(
+        filtered_audio, sample_rate, spectrogram_path
+    )
+    logger.info("Spectrogram saved: %s", image_path)
+    return image_path, duration
+
+
+def _parse_patient_ctx(
+    age: int, sex: str, symptoms: str, medical_history: str,
+    auscultation_location: str, duration: float,
+) -> dict:
+    return {
+        "age": age,
+        "sex": sex,
+        "symptoms": [s.strip() for s in symptoms.split(",") if s.strip()],
+        "medical_history": [s.strip() for s in medical_history.split(",") if s.strip()],
+        "auscultation_location": auscultation_location,
+        "recording_duration_seconds": duration,
+    }
+
+
+@app.post("/api/analyze")
+async def analyze(
+    audio_file: UploadFile = File(...),
+    age: int = Form(0),
+    sex: str = Form("unknown"),
+    symptoms: str = Form(""),
+    medical_history: str = Form(""),
+    auscultation_location: str = Form("not specified"),
+):
+    """Upload audio file → run full multi-agent pipeline → return analysis."""
+    session_id = str(uuid.uuid4())
+    audio_temp = await _validate_and_save_audio(audio_file, session_id)
+
+    try:
+        image_path, duration = _process_audio_file(str(audio_temp))
+        patient_ctx = _parse_patient_ctx(
+            age, sex, symptoms, medical_history, auscultation_location, duration
+        )
+
+        result = await run_diagnosis(
+            spectrogram_path=image_path,
+            patient_context=patient_ctx,
+        )
+
+        session = SessionState(
+            patient_context=patient_ctx,
+            spectrogram_path=image_path,
+            round_count=result.get("round_number", 1),
+            latest_analysis=result.get("analysis"),
+            conversation_history=[{"round": 1, "result": result}],
+        )
+        sessions[session_id] = session
+
+        return {
+            "success": True,
+            "session_id": session_id,
+            "round": session.round_count,
+            "analysis": result.get("analysis", {}),
+            "agent_details": {
+                "classifier_result": result.get("classifier_result", {}),
+                "analyst_findings": result.get("analyst_findings", {}),
+                "reviewer_feedback": result.get("reviewer_feedback", {}),
+            },
+            "confidence": result.get("confidence", "low"),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@app.post("/api/analyze/stream")
+async def analyze_stream(
+    audio_file: UploadFile = File(...),
+    age: int = Form(0),
+    sex: str = Form("unknown"),
+    symptoms: str = Form(""),
+    medical_history: str = Form(""),
+    auscultation_location: str = Form("not specified"),
+):
+    """Upload audio → stream real-time agent progress via SSE."""
+    session_id = str(uuid.uuid4())
+    audio_temp = await _validate_and_save_audio(audio_file, session_id)
+
+    image_path, duration = _process_audio_file(str(audio_temp))
+    patient_ctx = _parse_patient_ctx(
+        age, sex, symptoms, medical_history, auscultation_location, duration
+    )
+
+    # Store session immediately so /api/spectrogram/{session_id} works
+    session = SessionState(
+        patient_context=patient_ctx,
+        spectrogram_path=image_path,
+    )
+    sessions[session_id] = session
+
+    event_bus = EventBus()
+
+    async def run_pipeline():
+        try:
+            await run_diagnosis_streaming(
+                event_bus=event_bus,
+                spectrogram_path=image_path,
+                patient_context=patient_ctx,
+            )
+            # Update session with final results after pipeline completes
+            if event_bus._finished and not hasattr(event_bus, '_errored'):
+                session.round_count = 1
+        except Exception as e:
+            await event_bus.error(str(e))
+
+    # Launch pipeline in background, stream events to client
+    asyncio.create_task(run_pipeline())
+
+    async def event_generator():
+        # Send session_id as first event
+        import json
+        yield f"data: {json.dumps({'agent': 'pipeline', 'status': 'init', 'message': 'Pipeline started', 'data': {'session_id': session_id}})}\n\n"
+
+        async for sse_data in event_bus.stream():
+            yield sse_data
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/api/followup")
+async def followup(request: FollowUpRequest):
+    """Send follow-up answers → re-run multi-agent pipeline with new context."""
+    session = _get_session(request.session_id)
+
+    try:
+        result = await run_diagnosis(
+            spectrogram_path=session.spectrogram_path,
+            patient_context=session.patient_context,
+            conversation_history=session.conversation_history,
+            followup_answers=request.answers,
+        )
+
+        session.round_count = result.get("round_number", session.round_count + 1)
+        session.latest_analysis = result.get("analysis")
+        session.conversation_history.append(
+            {"round": session.round_count, "answers": request.answers, "result": result}
+        )
+
+        return {
+            "success": True,
+            "session_id": request.session_id,
+            "round": session.round_count,
+            "analysis": result.get("analysis", {}),
+            "agent_details": {
+                "classifier_result": result.get("classifier_result", {}),
+                "analyst_findings": result.get("analyst_findings", {}),
+                "reviewer_feedback": result.get("reviewer_feedback", {}),
+            },
+            "confidence": result.get("confidence", "low"),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@app.post("/api/followup/stream")
+async def followup_stream(request: FollowUpRequest):
+    """Send follow-up answers → stream re-analysis via SSE."""
+    session = _get_session(request.session_id)
+
+    event_bus = EventBus()
+
+    async def run_pipeline():
+        try:
+            await run_diagnosis_streaming(
+                event_bus=event_bus,
+                spectrogram_path=session.spectrogram_path,
+                patient_context=session.patient_context,
+                conversation_history=session.conversation_history,
+                followup_answers=request.answers,
+            )
+            session.round_count += 1
+            session.conversation_history.append(
+                {"round": session.round_count, "answers": request.answers}
+            )
+        except Exception as e:
+            await event_bus.error(str(e))
+
+    asyncio.create_task(run_pipeline())
+
+    async def event_generator():
+        import json
+        yield f"data: {json.dumps({'agent': 'pipeline', 'status': 'init', 'message': 'Follow-up analysis started', 'data': {'session_id': request.session_id}})}\n\n"
+        async for sse_data in event_bus.stream():
+            yield sse_data
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/api/sessions/{session_id}")
+async def get_session(session_id: str):
+    """Get current state of a diagnostic session."""
+    session = _get_session(session_id)
+
+    return {
+        "success": True,
+        "session_id": session_id,
+        "round_count": session.round_count,
+        "patient_context": session.patient_context,
+        "latest_analysis": session.latest_analysis,
+        "history_length": len(session.conversation_history),
+    }
+
+
+@app.get("/api/spectrogram/{session_id}")
+async def get_spectrogram(session_id: str):
+    """Serve the spectrogram PNG for a session."""
+    session = _get_session(session_id)
+
+    spec_path = Path(session.spectrogram_path)
+    if not spec_path.exists():
+        raise HTTPException(status_code=404, detail="Spectrogram not found")
+
+    return FileResponse(str(spec_path), media_type="image/png")
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok", "service": "AuscultAI"}

@@ -1,0 +1,221 @@
+/* ── Buttons ── */
+
+.btn-primary {
+  background: var(--accent);
+  color: #faf9f5;
+  border: none;
+  padding: 12px 20px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  width: 100%;
+  margin-top: 14px;
+  transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+  box-shadow: 0 0 0 1px var(--accent), 0 2px 8px var(--accent-glow);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  box-shadow: 0 0 0 1px var(--accent-hover), 0 4px 16px var(--accent-glow);
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-primary:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-secondary {
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  padding: 10px 20px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  width: 100%;
+  margin-top: 8px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.btn-secondary:hover {
+  background: var(--bg-elevated);
+  border-color: #5a5753;
+}
+
+/* ── Diagnosis Cards ── */
+.analysis-panel {
+  grid-column: 1 / -1;
+}
+
+.diagnosis-card {
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  margin-bottom: 8px;
+  border-left: 3px solid var(--border);
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.diagnosis-card:hover {
+  border-left-color: var(--accent);
+  background: var(--bg-elevated);
+}
+
+.diagnosis-card .condition {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.diagnosis-card .likelihood {
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 10px;
+  margin-left: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.likelihood-high {
+  background: var(--danger-light);
+  color: var(--danger);
+}
+
+.likelihood-moderate {
+  background: var(--warning-light);
+  color: var(--warning);
+}
+
+.likelihood-low {
+  background: var(--success-light);
+  color: var(--success);
+}
+
+.diagnosis-card .reasoning {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-top: 6px;
+  line-height: 1.6;
+}
+
+/* ── Evidence Tag ── */
+.evidence-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--accent-light);
+  color: var(--accent);
+  margin-top: 6px;
+  margin-right: 4px;
+}
+
+/* ── Follow-up Questions ── */
+.followup-section {
+  margin-top: 16px;
+}
+
+.followup-question {
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+}
+
+.followup-question p {
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.followup-question input {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-family: inherit;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.followup-question input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+
+/* ── Education ── */
+.education-text {
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  padding: 18px;
+  font-size: 0.85rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.education-text p {
+  margin-bottom: 8px;
+}
+
+.education-text strong {
+  color: var(--text);
+}
+
+/* ── Status Badge ── */
+.status-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 10px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.status-badge.round {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+/* ── Disclaimer ── */
+.disclaimer {
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 44px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  line-height: 1.6;
+}
+
+/* ── Tabs ── */
+.tab-trigger[data-state="active"] {
+  color: var(--accent) !important;
+  border-bottom-color: var(--accent) !important;
+}
+
+.tab-trigger:hover {
+  color: var(--text-secondary);
+}
+
+/* ============================================ */

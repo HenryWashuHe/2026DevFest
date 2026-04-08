@@ -1,0 +1,22 @@
+{
+  "input_shape": [
+    64,
+    40,
+    1
+  ],
+  "classes": [
+    "normal",
+    "abnormal"
+  ],
+  "n_mels": 64,
+  "duration": 5,
+  "sample_rate": 2000,
+  "test_accuracy": 0.9621211886405945,
+  "best_val_accuracy": 0.9621211886405945,
+  "training_samples": 4752,
+  "test_samples": 1188,
+  "total_recordings": 5940,
+  "augmented": true,
+  "architecture": "4xConv2D+BN, GlobalAvgPool, Dense(64)",
+  "training_data": "PhysioNet CinC 2016 (sets a-f)"
+}

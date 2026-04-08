@@ -1,0 +1,27 @@
+# Audio capture & processing
+sounddevice>=0.4.6
+scipy>=1.11.0
+librosa>=0.10.1
+numpy>=1.24.0
+matplotlib>=3.7.0
+
+# ML / classifier
+ai-edge-litert>=2.1.0
+
+# Gemini API + LangGraph multi-agent
+google-generativeai>=0.5.0
+langgraph>=1.1.0
+langchain-google-genai>=4.2.0
+langchain-core>=1.2.0
+
+# Backend
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+
+# RAG / vector search
+faiss-cpu>=1.7.4
+
+# Utilities
+pydantic>=2.0.0
+python-dotenv>=1.0.0

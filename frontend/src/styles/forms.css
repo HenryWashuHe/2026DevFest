@@ -1,0 +1,243 @@
+/* ── Patient Form ── */
+.pf { display: flex; flex-direction: column; gap: 14px; }
+
+.pf-row {
+  display: flex;
+  gap: 12px;
+}
+
+.pf-row > .pf-field { flex: 1; }
+
+.pf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pf-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.pf-input,
+.pf-textarea {
+  width: 100%;
+  padding: 10px 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-family: inherit;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.pf-input:focus,
+.pf-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+
+.pf-input::placeholder,
+.pf-textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.pf-textarea {
+  resize: vertical;
+  min-height: 48px;
+}
+
+/* Sex pills */
+.pf-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.pf-pill {
+  flex: 1;
+  padding: 9px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+}
+
+.pf-pill:hover {
+  border-color: #5a5753;
+  color: var(--text-secondary);
+}
+
+.pf-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #faf9f5;
+  box-shadow: 0 0 0 1px var(--accent), 0 2px 8px var(--accent-glow);
+}
+
+/* Location picker */
+.pf-locs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pf-loc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.pf-loc:hover {
+  border-color: #5a5753;
+}
+
+.pf-loc.active {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent-hover);
+}
+
+.pf-loc-short {
+  font-size: 0.6rem;
+  font-weight: 800;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0;
+}
+
+.pf-loc.active .pf-loc-short {
+  background: var(--accent);
+  color: #faf9f5;
+}
+
+.pf-loc-name {
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+/* ── Audio Upload ── */
+.au-drop {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.au-drop:hover,
+.au-drop.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+
+.au-drop-icon { color: var(--text-muted); }
+.au-drop:hover .au-drop-icon { color: var(--accent); }
+
+.au-drop-text {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.au-drop-text u {
+  color: var(--accent-hover);
+  text-decoration-color: rgba(201, 100, 66, 0.3);
+}
+
+.au-drop-hint {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.au-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.au-file-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--accent-light);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.au-file-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.au-file-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.au-file-size {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.au-file-clear {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+
+.au-file-clear:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-light);
+}
