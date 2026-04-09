@@ -530,7 +530,7 @@ Produce the final unified analysis. CITE measured values in the SOAP note object
 
         confidence = final.get("confidence_level", "low").lower()
         needs_reanalysis = (
-            confidence == "low" and state.get("round_number", 1) < 3
+            confidence == "low" and state.get("round_number", 1) < 2
         )
         logger.info("[synthesizer] Confidence: %s, reanalyze: %s", confidence, needs_reanalysis)
 
@@ -538,6 +538,7 @@ Produce the final unified analysis. CITE measured values in the SOAP note object
             "final_analysis": final,
             "confidence": confidence,
             "needs_reanalysis": needs_reanalysis,
+            "round_number": state.get("round_number", 1) + (1 if needs_reanalysis else 0),
         }
     except Exception as e:
         return {
