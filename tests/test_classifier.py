@@ -24,7 +24,7 @@ def synthetic_audio():
 
 class TestHeartSoundClassifier:
     def test_loads_model(self, classifier):
-        assert classifier.interpreter is not None
+        assert classifier._backend in ("onnx", "tflite")
         assert len(classifier.classes) > 0
 
     def test_metadata_loaded(self, classifier):

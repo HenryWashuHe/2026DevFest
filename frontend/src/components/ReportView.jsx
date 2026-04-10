@@ -1,13 +1,17 @@
-import { useState } from "react"
+import { useState, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   ArrowLeft, Stethoscope, AlertTriangle, ShieldCheck,
-  ClipboardList, MessageCircleQuestion, ChevronRight,
-  Activity, BookOpen, TrendingUp, Microscope, FileText,
+  ClipboardList, MessageCircleQuestion, ChevronRight, ChevronDown,
+  Activity, BookOpen, TrendingUp, Download,
 } from "lucide-react"
 import AnnotatedSpectrogram from "./AnnotatedSpectrogram"
+import SpectrogramLightbox, { ExpandHint } from "./SpectrogramLightbox"
 import ClassifierBar from "./ClassifierBar"
+import KeyMetrics from "./KeyMetrics"
+import AnalystSummary from "./AnalystSummary"
 import FollowUpQuestions from "./FollowUpQuestions"
+import ThemeToggle from "./ThemeToggle"
 
 /* ── HTML escaping to prevent XSS from Gemini responses ── */
 function escapeHtml(str) {
@@ -40,6 +44,20 @@ function Prose({ text }) {
         return <p key={i} dangerouslySetInnerHTML={{ __html: rendered }} />
       })}
     </div>
+  )
+}
+
+/* ── Section wrapper with reveal animation ── */
+function Section({ children, delay = 0, className = "" }) {
+  return (
+    <motion.section
+      className={`rpt-section ${className}`}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay, duration: 0.35 }}
+    >
+      {children}
+    </motion.section>
   )
 }
 
@@ -82,20 +100,20 @@ function ConfidenceRing({ level }) {
     low: { color: "#c45050", pct: 30, label: "Low" },
   }
   const c = cfg[(level || "low").toLowerCase()] || cfg.low
-  const r = 28, circ = 2 * Math.PI * r
+  const r = 24, circ = 2 * Math.PI * r
   return (
     <div className="rpt-confidence-ring">
-      <svg width="68" height="68" viewBox="0 0 68 68">
-        <circle cx="34" cy="34" r={r} fill="none" stroke="var(--border)" strokeWidth="3.5" />
+      <svg width="58" height="58" viewBox="0 0 58 58">
+        <circle cx="29" cy="29" r={r} fill="none" stroke="var(--border)" strokeWidth="3" />
         <motion.circle
-          cx="34" cy="34" r={r} fill="none" stroke={c.color} strokeWidth="3.5"
+          cx="29" cy="29" r={r} fill="none" stroke={c.color} strokeWidth="3"
           strokeLinecap="round" strokeDasharray={circ}
           initial={{ strokeDashoffset: circ }}
           animate={{ strokeDashoffset: circ * (1 - c.pct / 100) }}
           transition={{ duration: 1.2, ease: "easeOut" }}
           style={{ transform: "rotate(-90deg)", transformOrigin: "center" }}
         />
-        <text x="34" y="38" textAnchor="middle" fontSize="14" fontWeight="700" fill={c.color}>
+        <text x="29" y="33" textAnchor="middle" fontSize="13" fontWeight="700" fill={c.color}>
           {c.pct}
         </text>
       </svg>
@@ -128,6 +146,7 @@ function LikelihoodBar({ likelihood }) {
 
 /* ── Diagnosis card ── */
 function DiagnosisCard({ dx, index }) {
+  const [expanded, setExpanded] = useState(index === 0)
   const lClass = (dx.likelihood || "").toLowerCase().includes("high") ? "high"
     : (dx.likelihood || "").toLowerCase().includes("moderate") ? "mod" : "low"
   return (
@@ -137,7 +156,7 @@ function DiagnosisCard({ dx, index }) {
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: index * 0.07 }}
     >
-      <div className="rpt-dx-header">
+      <button className="rpt-dx-header" onClick={() => setExpanded(!expanded)} type="button">
         <span className="rpt-dx-rank">{index + 1}</span>
         <div className="rpt-dx-info">
           <div className="rpt-dx-top-row">
@@ -147,31 +166,23 @@ function DiagnosisCard({ dx, index }) {
           </div>
           <LikelihoodBar likelihood={dx.likelihood} />
         </div>
-      </div>
-      <Collapsible title="Reasoning" icon={BookOpen} accent="var(--accent)">
-        <Prose text={dx.reasoning} />
-      </Collapsible>
-    </motion.div>
-  )
-}
-
-/* ── Bias card ── */
-function BiasCard({ bias, index }) {
-  const b = typeof bias === "string" ? { bias_type: "Bias", description: bias, impact: "medium" } : bias
-  const impactColor = b.impact === "high" ? "var(--danger)" : b.impact === "medium" ? "var(--warning)" : "var(--text-muted)"
-  return (
-    <motion.div
-      className="rpt-bias-card"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.06 }}
-    >
-      <div className="rpt-bias-header">
-        <ShieldCheck size={14} color={impactColor} />
-        <span className="rpt-bias-type">{b.bias_type || "Bias"}</span>
-        <span className="rpt-bias-impact" style={{ color: impactColor }}>{b.impact || "medium"}</span>
-      </div>
-      <p className="rpt-bias-desc">{b.description || String(bias)}</p>
+        <motion.div animate={{ rotate: expanded ? 90 : 0 }} transition={{ duration: 0.15 }} style={{ flexShrink: 0 }}>
+          <ChevronRight size={14} color="var(--text-muted)" />
+        </motion.div>
+      </button>
+      <AnimatePresence>
+        {expanded && dx.reasoning && (
+          <motion.div
+            className="rpt-dx-reasoning"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <Prose text={dx.reasoning} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   )
 }
@@ -196,8 +207,22 @@ function SoapSection({ soap }) {
   )
 }
 
+/* ── Key Metrics wrapper (only renders if metrics exist) ── */
+function KeyMetricsSection({ analystFindings }) {
+  if (!analystFindings) return null
+  return (
+    <Section delay={0.1} className="rpt-full-width rpt-metrics-section">
+      <div className="rpt-section-header">
+        <Activity size={15} color="var(--accent)" />
+        <h2>Key Measurements</h2>
+      </div>
+      <KeyMetrics analystFindings={analystFindings} />
+    </Section>
+  )
+}
+
 /* ════════════════════════════════════════════ */
-/* REPORT VIEW                                 */
+/* REPORT VIEW — Two-column balanced layout    */
 /* ════════════════════════════════════════════ */
 
 export default function ReportView({
@@ -211,7 +236,15 @@ export default function ReportView({
   onFollowUp,
   onBack,
   loading,
+  theme,
+  onToggleTheme,
 }) {
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+
+  const handlePrint = useCallback(() => {
+    window.print()
+  }, [])
+
   if (!analysis) return null
 
   const {
@@ -221,224 +254,265 @@ export default function ReportView({
     recommended_next_steps = [],
     red_flags = [],
     clinical_note_soap,
-    review_notes = "",
     follow_up_questions = [],
   } = analysis
 
   const biases = reviewerFeedback?.biases_detected || []
   const missed = reviewerFeedback?.missed_conditions || []
   const topDx = differential_diagnosis[0]
+  const hasSafetyItems = biases.length > 0 || missed.length > 0
 
   return (
     <div className="rpt-container">
       {/* ── Topbar ── */}
-      <header className="rpt-topbar">
+      <header className="rpt-topbar no-print">
         <button className="av-back-btn" onClick={onBack}>
           <ArrowLeft size={16} />
           <span>Pipeline</span>
         </button>
         <h1 className="av-topbar-title">Diagnostic Report</h1>
-        <div style={{ width: 72 }} />
+        <div className="rpt-topbar-actions">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <button className="rpt-download-btn" onClick={handlePrint} type="button">
+            <Download size={14} />
+            <span>Download</span>
+          </button>
+        </div>
       </header>
 
-      {/* ── Hero: full-width, the "at a glance" ── */}
-      <motion.section
-        className="rpt-hero"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        <ConfidenceRing level={confidence_level} />
-        <div className="rpt-hero-divider" />
-        <div className="rpt-hero-main">
-          {topDx && (
-            <>
-              <span className="rpt-hero-label">Primary Finding</span>
-              <span className="rpt-hero-condition">{topDx.condition}</span>
-              <div className="rpt-hero-badges">
-                <span className={`rpt-dx-badge ${(topDx.likelihood || "").toLowerCase().includes("high") ? "high" : "mod"}`}>
-                  {topDx.likelihood}
-                </span>
-                {topDx.must_not_miss && <span className="rpt-dx-flag">Must not miss</span>}
-              </div>
-            </>
+      {/* ── Print-only header ── */}
+      <div className="rpt-print-header print-only">
+        <h1>AuscultAI Diagnostic Report</h1>
+        <div className="rpt-print-meta">
+          {patient && (
+            <span>
+              Patient: {patient.age ? `${patient.age}y` : ""}
+              {patient.sex ? ` ${patient.sex}` : ""}
+              {patient.auscultation_location ? ` | ${patient.auscultation_location}` : ""}
+            </span>
           )}
+          <span>Generated: {new Date().toLocaleDateString()}</span>
         </div>
-        {/* Quick stats */}
-        <div className="rpt-hero-stats">
-          <div className="rpt-hero-stat">
-            <span className="rpt-hero-stat-value">{differential_diagnosis.length}</span>
-            <span className="rpt-hero-stat-label">Diagnoses</span>
-          </div>
-          <div className="rpt-hero-stat">
-            <span className="rpt-hero-stat-value">{biases.length}</span>
-            <span className="rpt-hero-stat-label">Biases Found</span>
-          </div>
-          <div className="rpt-hero-stat">
-            <span className="rpt-hero-stat-value">Round {round || 1}</span>
-            <span className="rpt-hero-stat-label">Analysis</span>
-          </div>
-        </div>
-      </motion.section>
+      </div>
 
-      {/* ── Red flags ── */}
-      {red_flags.length > 0 && (
-        <motion.div
-          className="rpt-red-flags-section"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-        >
-          <Collapsible
-            title={`Red Flags (${red_flags.length})`}
-            icon={AlertTriangle}
-            accent="var(--danger)"
-            defaultOpen={red_flags.length <= 3}
-          >
-            <div className="rpt-red-flags-list">
+      <div className="rpt-content">
+        {/* 1. Hero: Primary Finding + Confidence — full width */}
+        <Section delay={0} className="rpt-hero-section rpt-full-width">
+          <div className="rpt-hero">
+            <ConfidenceRing level={confidence_level} />
+            <div className="rpt-hero-divider" />
+            <div className="rpt-hero-main">
+              {topDx && (
+                <>
+                  <span className="rpt-hero-label">Primary Finding</span>
+                  <span className="rpt-hero-condition">{topDx.condition}</span>
+                  <div className="rpt-hero-badges">
+                    <span className={`rpt-dx-badge ${(topDx.likelihood || "").toLowerCase().includes("high") ? "high" : "mod"}`}>
+                      {topDx.likelihood}
+                    </span>
+                    {topDx.must_not_miss && <span className="rpt-dx-flag">Must not miss</span>}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </Section>
+
+        {/* 2. Red Flags — full width, always visible */}
+        {red_flags.length > 0 && (
+          <Section delay={0.06} className="rpt-red-flags-section rpt-full-width">
+            <div className="rpt-section-header">
+              <AlertTriangle size={15} color="var(--danger)" />
+              <h2>Red Flags</h2>
+              <span className="rpt-count-badge danger">{red_flags.length}</span>
+            </div>
+            <div className="rpt-red-flags-grid">
               {red_flags.map((flag, i) => (
                 <motion.div
                   key={i}
                   className="rpt-red-flag-item"
                   initial={{ opacity: 0, x: -6 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.04 }}
+                  transition={{ delay: 0.06 + i * 0.04 }}
                 >
                   <AlertTriangle size={12} className="rpt-red-flag-icon" />
                   <span>{flag}</span>
                 </motion.div>
               ))}
             </div>
-          </Collapsible>
-        </motion.div>
-      )}
+          </Section>
+        )}
 
-      {/* ── Two-column body ── */}
-      <div className="rpt-body">
-        {/* LEFT: Clinical story */}
-        <div className="rpt-col-main">
-          {/* Spectrogram */}
-          <motion.div className="rpt-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-            <div className="rpt-card-header">
-              <Activity size={15} color="var(--accent)" />
-              <h2>Spectrogram Analysis</h2>
-            </div>
-            {spectrogramUrl ? (
-              <AnnotatedSpectrogram spectrogramUrl={spectrogramUrl} findings={analystFindings} />
-            ) : (
-              <div className="rpt-empty">No spectrogram available</div>
-            )}
-          </motion.div>
+        {/* 3. Key Metrics — full width visual cards */}
+        <KeyMetricsSection analystFindings={analystFindings} />
 
-          {/* Differential */}
-          <motion.div className="rpt-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
-            <div className="rpt-card-header">
-              <Stethoscope size={15} color="var(--accent)" />
-              <h2>Differential Diagnosis</h2>
-            </div>
-            <div className="rpt-dx-list">
-              {differential_diagnosis.map((dx, i) => (
-                <DiagnosisCard key={i} dx={dx} index={i} />
-              ))}
-            </div>
-          </motion.div>
-
-          {/* Educational */}
-          {educational_explanation && (
-            <motion.div className="rpt-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
-              <div className="rpt-card-header">
-                <BookOpen size={15} color="var(--accent)" />
-                <h2>What This Means</h2>
+        {/* ══ TWO-COLUMN LAYOUT ══ */}
+        <div className="rpt-two-col">
+          {/* LEFT: Evidence (spectrogram + classifier) */}
+          <div className="rpt-col-left">
+            <Section delay={0.14}>
+              <div className="rpt-section-header">
+                <Activity size={15} color="var(--accent)" />
+                <h2>Spectrogram</h2>
               </div>
-              <Prose text={educational_explanation} />
-            </motion.div>
-          )}
-        </div>
-
-        {/* RIGHT: Evidence & actions */}
-        <div className="rpt-col-side">
-          {/* CNN Classifier */}
-          <motion.div className="rpt-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }}>
-            <div className="rpt-card-header">
-              <Microscope size={15} color="var(--accent)" />
-              <h2>CNN Evidence</h2>
-            </div>
-            <ClassifierBar classifierResult={classifierResult} />
-          </motion.div>
-
-          {/* Biases */}
-          {biases.length > 0 && (
-            <motion.div className="rpt-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}>
-              <Collapsible title={`Cognitive Biases (${biases.length})`} icon={ShieldCheck} accent="var(--warning)" defaultOpen>
-                <div className="rpt-bias-list">
-                  {biases.map((b, i) => <BiasCard key={i} bias={b} index={i} />)}
+              {spectrogramUrl ? (
+                <div
+                  className="rpt-spectrogram-clickable"
+                  onClick={() => setLightboxOpen(true)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === "Enter" && setLightboxOpen(true)}
+                >
+                  <AnnotatedSpectrogram spectrogramUrl={spectrogramUrl} findings={analystFindings} />
+                  <ExpandHint />
                 </div>
-              </Collapsible>
-              {missed.length > 0 && (
-                <Collapsible title={`Potentially Missed (${missed.length})`} icon={AlertTriangle} accent="var(--danger)">
-                  <div className="rpt-missed-list">
-                    {missed.map((c, i) => (
-                      <div key={i} className="rpt-missed-item">
-                        <span className="rpt-missed-name">{typeof c === "string" ? c : c.condition}</span>
-                        {c.why_consider && <span className="rpt-missed-why">{c.why_consider}</span>}
-                      </div>
-                    ))}
-                  </div>
-                </Collapsible>
+              ) : (
+                <div className="rpt-empty">No spectrogram available</div>
               )}
-            </motion.div>
-          )}
+            </Section>
 
-          {/* Next Steps */}
-          {recommended_next_steps.length > 0 && (
-            <motion.div className="rpt-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }}>
-              <div className="rpt-card-header">
-                <TrendingUp size={15} color="var(--accent)" />
-                <h2>Next Steps</h2>
+            <Section delay={0.18}>
+              <div className="rpt-section-header">
+                <Activity size={15} color="var(--accent)" />
+                <h2>CNN Classifier</h2>
               </div>
-              <div className="rpt-steps-list">
-                {recommended_next_steps.map((step, i) => (
-                  <div key={i} className="rpt-step-item">
-                    <TrendingUp size={12} color="var(--accent)" />
-                    <span>{step}</span>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          )}
+              <ClassifierBar classifierResult={classifierResult} />
+            </Section>
 
-          {/* SOAP Note */}
-          {clinical_note_soap && (
-            <motion.div className="rpt-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.28 }}>
-              <Collapsible title="SOAP Clinical Note" icon={ClipboardList} accent="var(--accent)">
-                <SoapSection soap={clinical_note_soap} />
-              </Collapsible>
-            </motion.div>
-          )}
+            {/* Analysis Summary — broken into digestible points */}
+            {analystFindings?.summary && (
+              <Section delay={0.22}>
+                <div className="rpt-section-header">
+                  <Stethoscope size={15} color="var(--accent)" />
+                  <h2>Analysis Summary</h2>
+                </div>
+                <AnalystSummary summary={analystFindings.summary} />
+              </Section>
+            )}
+          </div>
+
+          {/* RIGHT: Diagnosis + Actions */}
+          <div className="rpt-col-right">
+            {/* Differential Diagnosis */}
+            {differential_diagnosis.length > 0 && (
+              <Section delay={0.14}>
+                <div className="rpt-section-header">
+                  <Stethoscope size={15} color="var(--accent)" />
+                  <h2>Differential Diagnosis</h2>
+                </div>
+                <div className="rpt-dx-list">
+                  {differential_diagnosis.map((dx, i) => (
+                    <DiagnosisCard key={i} dx={dx} index={i} />
+                  ))}
+                </div>
+              </Section>
+            )}
+
+            {/* Next Steps */}
+            {recommended_next_steps.length > 0 && (
+              <Section delay={0.20}>
+                <div className="rpt-section-header">
+                  <TrendingUp size={15} color="var(--accent)" />
+                  <h2>Next Steps</h2>
+                </div>
+                <div className="rpt-steps-list">
+                  {recommended_next_steps.map((step, i) => (
+                    <div key={i} className="rpt-step-item">
+                      <ChevronRight size={12} color="var(--accent)" />
+                      <span>{step}</span>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            )}
+
+            {/* Safety Check */}
+            {hasSafetyItems && (
+              <Section delay={0.24} className="rpt-safety-section">
+                <div className="rpt-section-header">
+                  <ShieldCheck size={15} color="var(--warning)" />
+                  <h2>Safety Check</h2>
+                </div>
+                {biases.length > 0 && (
+                  <Collapsible title={`Cognitive Biases (${biases.length})`} icon={ShieldCheck} accent="var(--warning)">
+                    <div className="rpt-bias-list">
+                      {biases.map((bias, i) => {
+                        const b = typeof bias === "string" ? { bias_type: "Bias", description: bias, impact: "medium" } : bias
+                        const impactColor = b.impact === "high" ? "var(--danger)" : b.impact === "medium" ? "var(--warning)" : "var(--text-muted)"
+                        return (
+                          <div key={i} className="rpt-bias-card">
+                            <div className="rpt-bias-header">
+                              <ShieldCheck size={14} color={impactColor} />
+                              <span className="rpt-bias-type">{b.bias_type || "Bias"}</span>
+                              <span className="rpt-bias-impact" style={{ color: impactColor }}>{b.impact || "medium"}</span>
+                            </div>
+                            <p className="rpt-bias-desc">{b.description || String(bias)}</p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </Collapsible>
+                )}
+                {missed.length > 0 && (
+                  <Collapsible title={`Missed Conditions (${missed.length})`} icon={AlertTriangle} accent="var(--danger)">
+                    <div className="rpt-missed-list">
+                      {missed.map((c, i) => (
+                        <div key={i} className="rpt-missed-item">
+                          <span className="rpt-missed-name">{typeof c === "string" ? c : c.condition}</span>
+                          {c.why_consider && <span className="rpt-missed-why">{c.why_consider}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </Collapsible>
+                )}
+              </Section>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* ── Follow-up: full width at bottom ── */}
-      {follow_up_questions.length > 0 && (
-        <motion.div
-          className="rpt-followup-section"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35 }}
-        >
-          <div className="rpt-card">
-            <div className="rpt-card-header">
+        {/* ══ FULL WIDTH BOTTOM SECTIONS ══ */}
+
+        {/* Clinical Note (SOAP) — collapsible now */}
+        {clinical_note_soap && (
+          <Section delay={0.28} className="rpt-full-width">
+            <Collapsible title="Clinical Note (SOAP)" icon={ClipboardList} accent="var(--accent)">
+              <SoapSection soap={clinical_note_soap} />
+            </Collapsible>
+          </Section>
+        )}
+
+        {/* Learn More — collapsible */}
+        {educational_explanation && (
+          <Section delay={0.32} className="rpt-full-width">
+            <Collapsible title="Learn More" icon={BookOpen} accent="var(--accent)">
+              <Prose text={educational_explanation} />
+            </Collapsible>
+          </Section>
+        )}
+
+        {/* Follow-Up Questions */}
+        {follow_up_questions.length > 0 && (
+          <Section delay={0.36} className="no-print rpt-full-width">
+            <div className="rpt-section-header">
               <MessageCircleQuestion size={15} color="var(--accent)" />
               <h2>Follow-Up Questions</h2>
             </div>
             <FollowUpQuestions questions={follow_up_questions} onSubmit={onFollowUp} loading={loading} />
-          </div>
-        </motion.div>
-      )}
+          </Section>
+        )}
+      </div>
 
-      <p className="av-disclaimer">
+      <p className="av-disclaimer no-print">
         Educational/screening tool only. Always consult a healthcare professional.
       </p>
+
+      {/* Lightbox for expanded spectrogram */}
+      <SpectrogramLightbox
+        isOpen={lightboxOpen}
+        onClose={() => setLightboxOpen(false)}
+        spectrogramUrl={spectrogramUrl}
+        findings={analystFindings}
+      />
     </div>
   )
 }

@@ -8,6 +8,40 @@ const SIGNIFICANCE_COLORS = {
   normal: { border: "rgba(16, 185, 129, 0.7)", bg: "rgba(16, 185, 129, 0.1)", text: "#10b981", glow: "rgba(16, 185, 129, 0.2)" },
 }
 
+/* Filter out annotations that cover too much of the graph */
+function filterFindings(findings) {
+  if (!findings) return []
+  return findings.filter(f => {
+    if (!f.region) return false
+    const { time_start, time_end, freq_low, freq_high } = f.region
+    const timeSpan = (time_end - time_start)
+    const freqSpan = (freq_high - freq_low)
+    // Reject boxes covering >70% of BOTH axes (useless full-graph boxes)
+    if (timeSpan > 70 && freqSpan > 70) return false
+    // Reject boxes with zero or negative size
+    if (timeSpan <= 0 || freqSpan <= 0) return false
+    return true
+  }).map(f => {
+    // Clamp overly wide boxes to max 50% of each axis
+    const { time_start, time_end, freq_low, freq_high } = f.region
+    const timeSpan = time_end - time_start
+    const freqSpan = freq_high - freq_low
+    const clampedRegion = { ...f.region }
+
+    if (timeSpan > 50) {
+      const center = (time_start + time_end) / 2
+      clampedRegion.time_start = Math.max(0, center - 25)
+      clampedRegion.time_end = Math.min(100, center + 25)
+    }
+    if (freqSpan > 60 && f.significance !== "artifact") {
+      const center = (freq_low + freq_high) / 2
+      clampedRegion.freq_low = Math.max(0, center - 30)
+      clampedRegion.freq_high = Math.min(100, center + 30)
+    }
+    return { ...f, region: clampedRegion }
+  })
+}
+
 function OverlayBox({ finding, containerSize, isHovered, onHover, onLeave }) {
   if (!finding.region || !containerSize.width) return null
 
@@ -93,6 +127,11 @@ function OverlayBox({ finding, containerSize, isHovered, onHover, onLeave }) {
           >
             <div style={{ fontWeight: 600, marginBottom: 4, fontSize: "0.82rem" }}>{finding.label}</div>
             <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>{finding.finding}</div>
+            {finding.measured_evidence && (
+              <div style={{ color: "var(--text-muted)", fontSize: "0.68rem", marginTop: 4, fontStyle: "italic" }}>
+                {finding.measured_evidence}
+              </div>
+            )}
             <div style={{
               marginTop: 6,
               display: "inline-flex",
@@ -142,7 +181,6 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
     setImageLoaded(true)
   }
 
-  // Re-measure on window resize
   useEffect(() => {
     const handleResize = () => {
       if (containerRef.current) {
@@ -154,14 +192,14 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
     return () => window.removeEventListener("resize", handleResize)
   }, [])
 
-  const spectrogramFindings = findings?.spectrogram_findings || []
+  const rawFindings = findings?.spectrogram_findings || []
+  const spectrogramFindings = filterFindings(rawFindings)
+  const filteredCount = rawFindings.length - spectrogramFindings.length
   const hasFindings = spectrogramFindings.length > 0
 
   return (
     <div className="spectrogram-container">
-      {/* Spectrogram image with overlays */}
       <div ref={containerRef} className="spectrogram-image-wrap">
-        {/* Loading skeleton */}
         {!imageLoaded && !imageError && (
           <div className="spectrogram-skeleton">
             <motion.div
@@ -182,7 +220,6 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
           onError={() => setImageError(true)}
         />
 
-        {/* Overlay boxes */}
         {imageLoaded && spectrogramFindings.map((finding, i) => (
           <OverlayBox
             key={i}
@@ -193,12 +230,10 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
             onLeave={() => setHoveredIndex(null)}
           />
         ))}
-
       </div>
 
       {/* Meta info bar */}
       <div className="spectrogram-meta-bar">
-        {/* Legend */}
         <div className="spectrogram-legend">
           {Object.entries(SIGNIFICANCE_COLORS).map(([key, colors]) => (
             <div key={key} className="spectrogram-legend-item">
@@ -216,25 +251,13 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
           ))}
         </div>
 
-        {/* Finding count */}
         {hasFindings && (
           <span className="spectrogram-finding-count">
-            {spectrogramFindings.length} finding{spectrogramFindings.length !== 1 ? "s" : ""} detected
+            {spectrogramFindings.length} finding{spectrogramFindings.length !== 1 ? "s" : ""} annotated
+            {filteredCount > 0 && ` (${filteredCount} broad region${filteredCount !== 1 ? "s" : ""} hidden)`}
           </span>
         )}
       </div>
-
-      {/* Findings summary */}
-      {findings?.summary && (
-        <motion.div
-          className="spectrogram-summary"
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-          <p>{findings.summary}</p>
-        </motion.div>
-      )}
 
       {/* Quality / rhythm / artifact badges */}
       {findings && (
@@ -259,7 +282,6 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
           )}
         </div>
       )}
-
     </div>
   )
 }

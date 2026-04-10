@@ -30,15 +30,36 @@ For each finding, describe its location using NORMALIZED coordinates as percenta
 - time_start/time_end: percentage along the x-axis (time)
 - freq_low/freq_high: percentage along the y-axis (frequency, 0=bottom, 100=top)
 
+IMPORTANT ANNOTATION RULES:
+- Each region MUST be a SPECIFIC, TIGHT bounding box around the actual finding — NOT the whole spectrogram.
+- A box covering more than 40% of the time axis or frequency axis is TOO LARGE. Break it into smaller findings.
+- time_start/time_end are percentages of the total recording duration. If a murmur occurs in the first cardiac cycle at ~1s in a 15s recording, that's roughly time_start: 5, time_end: 12.
+- freq_low/freq_high are percentages of the frequency axis. Low-frequency sounds (S1/S2, ~20-150Hz) are near the BOTTOM (freq_low: 0, freq_high: 15). High-frequency murmurs (300-800Hz) are in the MIDDLE (freq_low: 15, freq_high: 50).
+- When there is no visible finding in a region, do NOT draw a box. Only annotate what you can actually see.
+
 Output valid JSON:
 {
   "spectrogram_findings": [
     {
-      "finding": "description with MEASURED values cited",
-      "region": {"time_start": 0, "time_end": 100, "freq_low": 0, "freq_high": 100},
-      "significance": "normal|abnormal|artifact",
-      "label": "short label for the annotation",
+      "finding": "Faint low-frequency S1 heart sound visible at expected timing",
+      "region": {"time_start": 5, "time_end": 8, "freq_low": 0, "freq_high": 12},
+      "significance": "normal",
+      "label": "S1",
       "measured_evidence": "cite specific numbers from the acoustic data"
+    },
+    {
+      "finding": "High-frequency systolic energy between S1 and S2 consistent with murmur",
+      "region": {"time_start": 8, "time_end": 14, "freq_low": 15, "freq_high": 45},
+      "significance": "abnormal",
+      "label": "Systolic murmur",
+      "measured_evidence": "Systolic HF Ratio: 0.251, Spectral Centroid: 317Hz"
+    },
+    {
+      "finding": "Motion artifact at recording start",
+      "region": {"time_start": 0, "time_end": 3, "freq_low": 0, "freq_high": 100},
+      "significance": "artifact",
+      "label": "Artifact",
+      "measured_evidence": "Artifacts noted at beginning of recording"
     }
   ],
   "sound_quality": "good|fair|poor",

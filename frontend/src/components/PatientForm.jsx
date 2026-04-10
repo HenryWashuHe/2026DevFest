@@ -1,16 +1,82 @@
-import { Heart, Wind } from "lucide-react"
+import { useState, useCallback } from "react"
+import { X } from "lucide-react"
 
-const LOCATIONS = [
-  { value: "aortic area", label: "Aortic", short: "AO" },
-  { value: "pulmonic area", label: "Pulmonic", short: "PU" },
-  { value: "erb's point", label: "Erb's Point", short: "EP" },
-  { value: "tricuspid area", label: "Tricuspid", short: "TR" },
-  { value: "mitral area", label: "Mitral", short: "MI" },
-  { value: "left lung base", label: "L Lung Base", short: "LB" },
-  { value: "right lung base", label: "R Lung Base", short: "RB" },
+const COMMON_SYMPTOMS = [
+  "Chest pain", "Shortness of breath", "Dizziness", "Palpitations",
+  "Fatigue", "Syncope", "Cough", "Wheezing", "Edema",
+]
+
+const COMMON_HISTORY = [
+  "Hypertension", "Diabetes", "Heart failure", "COPD",
+  "Asthma", "Atrial fibrillation", "Valve disease", "Prior surgery",
 ]
 
 const SEX_OPTIONS = ["Male", "Female", "Other"]
+
+function TagChips({ suggestions, value, onChange, placeholder }) {
+  const [inputValue, setInputValue] = useState("")
+  const tags = value ? value.split(",").map((t) => t.trim()).filter(Boolean) : []
+
+  const addTag = useCallback((tag) => {
+    const cleaned = tag.trim()
+    if (!cleaned) return
+    const lower = cleaned.toLowerCase()
+    if (tags.some((t) => t.toLowerCase() === lower)) return
+    const updated = [...tags, cleaned].join(", ")
+    onChange(updated)
+  }, [tags, onChange])
+
+  const removeTag = useCallback((index) => {
+    const updated = tags.filter((_, i) => i !== index).join(", ")
+    onChange(updated)
+  }, [tags, onChange])
+
+  const handleKeyDown = useCallback((e) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault()
+      addTag(inputValue)
+      setInputValue("")
+    }
+    if (e.key === "Backspace" && inputValue === "" && tags.length > 0) {
+      removeTag(tags.length - 1)
+    }
+  }, [inputValue, tags, addTag, removeTag])
+
+  const unusedSuggestions = suggestions.filter(
+    (s) => !tags.some((t) => t.toLowerCase() === s.toLowerCase())
+  )
+
+  return (
+    <div className="tc">
+      <div className="tc-tags-input">
+        {tags.map((tag, i) => (
+          <span key={i} className="tc-tag">
+            {tag}
+            <button type="button" className="tc-tag-x" onClick={() => removeTag(i)}>
+              <X size={10} />
+            </button>
+          </span>
+        ))}
+        <input
+          className="tc-input"
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={tags.length === 0 ? placeholder : "Add more..."}
+        />
+      </div>
+      {unusedSuggestions.length > 0 && (
+        <div className="tc-suggestions">
+          {unusedSuggestions.map((s) => (
+            <button key={s} type="button" className="tc-chip" onClick={() => addTag(s)}>
+              + {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function PatientForm({ patient, onChange }) {
   const update = (field, value) => {
@@ -53,48 +119,26 @@ export default function PatientForm({ patient, onChange }) {
         </div>
       </div>
 
-      {/* Symptoms */}
+      {/* Symptoms — tag chips */}
       <div className="pf-field">
         <label className="pf-label">Symptoms</label>
-        <textarea
-          className="pf-textarea"
+        <TagChips
+          suggestions={COMMON_SYMPTOMS}
           value={patient.symptoms}
-          onChange={(e) => update("symptoms", e.target.value)}
-          placeholder="chest pain, shortness of breath, dizziness..."
-          rows={2}
+          onChange={(val) => update("symptoms", val)}
+          placeholder="Type or select symptoms..."
         />
       </div>
 
-      {/* Medical History */}
+      {/* Medical History — tag chips */}
       <div className="pf-field">
         <label className="pf-label">Medical History</label>
-        <textarea
-          className="pf-textarea"
+        <TagChips
+          suggestions={COMMON_HISTORY}
           value={patient.medical_history}
-          onChange={(e) => update("medical_history", e.target.value)}
-          placeholder="hypertension, diabetes, prior surgery..."
-          rows={2}
+          onChange={(val) => update("medical_history", val)}
+          placeholder="Type or select conditions..."
         />
-      </div>
-
-      {/* Auscultation Location */}
-      <div className="pf-field">
-        <label className="pf-label">
-          <Heart size={12} style={{ display: "inline", verticalAlign: "-1px" }} /> Auscultation Location
-        </label>
-        <div className="pf-locs">
-          {LOCATIONS.map((loc) => (
-            <button
-              key={loc.value}
-              type="button"
-              className={`pf-loc ${patient.auscultation_location === loc.value ? "active" : ""}`}
-              onClick={() => update("auscultation_location", loc.value)}
-            >
-              <span className="pf-loc-short">{loc.short}</span>
-              <span className="pf-loc-name">{loc.label}</span>
-            </button>
-          ))}
-        </div>
       </div>
     </div>
   )

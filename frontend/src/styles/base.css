@@ -41,6 +41,10 @@
   --danger:          #c45050;
   --danger-light:    rgba(196, 80, 80, 0.10);
 
+  /* Interactive hover */
+  --border-hover:    #5a5753;
+  --card-hover-border: #4a4744;
+
   /* Shadows — warm, ring-based */
   --shadow-sm:       0 1px 3px rgba(0,0,0,0.2), 0 0 0 1px rgba(58,55,53,0.5);
   --shadow-md:       0 4px 16px rgba(0,0,0,0.25), 0 0 0 1px rgba(58,55,53,0.4);
@@ -57,6 +61,46 @@
   --font-serif:      "Playfair Display", Georgia, "Times New Roman", serif;
   --font-sans:       "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono:       "SF Mono", "Fira Code", "Cascadia Code", monospace;
+}
+
+/* ── Light Theme (Claude Parchment) ── */
+[data-theme="light"] {
+  --bg:              #f5f4ed;
+  --bg-card:         #faf9f5;
+  --bg-input:        #f0eee6;
+  --bg-elevated:     #e8e6dc;
+  --bg-canvas:       #f5f4ed;
+  --bg-surface:      #faf9f5;
+  --bg-surface-raised: #f0eee6;
+  --bg-surface-overlay: #e8e6dc;
+
+  --border:          #e8e6dc;
+  --border-subtle:   #f0eee6;
+  --border-focus:    #c96442;
+
+  --text:            #141413;
+  --text-secondary:  #5e5d59;
+  --text-muted:      #87867f;
+
+  --accent:          #c96442;
+  --accent-hover:    #b8573a;
+  --accent-light:    rgba(201, 100, 66, 0.08);
+  --accent-glow:     rgba(201, 100, 66, 0.15);
+
+  --success:         #3d7a50;
+  --success-light:   rgba(61, 122, 80, 0.08);
+  --warning:         #a07a2e;
+  --warning-light:   rgba(160, 122, 46, 0.08);
+  --danger:          #b53333;
+  --danger-light:    rgba(181, 51, 51, 0.08);
+
+  --border-hover:    #d1cfc5;
+  --card-hover-border: #c2c0b6;
+
+  --shadow-sm:       0 1px 3px rgba(0,0,0,0.06), 0 0 0 1px rgba(232,230,220,0.8);
+  --shadow-md:       0 4px 16px rgba(0,0,0,0.08), 0 0 0 1px rgba(232,230,220,0.6);
+  --shadow-lg:       0 10px 40px rgba(0,0,0,0.10), 0 0 0 1px rgba(232,230,220,0.5);
+  --shadow-ring:     0 0 0 1px var(--border);
 }
 
 body {
@@ -124,7 +168,86 @@ body {
 
 .card:hover {
   box-shadow: var(--shadow-md);
-  border-color: #4a4744;
+  border-color: var(--card-hover-border);
+}
+
+/* ── Theme Toggle ── */
+.theme-toggle {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.theme-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-light);
+}
+
+/* ── Guided Flow (Input View) ── */
+.guided-flow {
+  max-width: 620px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.guided-step {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-ring);
+}
+
+.guided-step-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.guided-step-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #faf9f5;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.guided-step-title {
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--text);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.guided-step-desc {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin: 2px 0 0;
+}
+
+.guided-cta {
+  margin-top: 8px;
 }
 
 .card h2 {

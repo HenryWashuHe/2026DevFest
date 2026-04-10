@@ -9,7 +9,15 @@ const LABELS = {
 }
 
 export default function ClassifierBar({ classifierResult }) {
-  if (!classifierResult || classifierResult.error) return null
+  if (!classifierResult) return null
+
+  if (classifierResult.error) {
+    return (
+      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", padding: "12px 0" }}>
+        Classifier unavailable: {classifierResult.error}
+      </div>
+    )
+  }
 
   const probabilities = classifierResult.probabilities || {}
   const prediction = classifierResult.prediction || "unknown"
@@ -17,7 +25,13 @@ export default function ClassifierBar({ classifierResult }) {
   const accuracy = classifierResult.model_accuracy || "N/A"
 
   const entries = Object.entries(probabilities).sort(([, a], [, b]) => b - a)
-  if (entries.length === 0) return null
+  if (entries.length === 0) {
+    return (
+      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", padding: "12px 0" }}>
+        No classifier data available
+      </div>
+    )
+  }
 
   return (
     <div style={{ marginBottom: 16 }}>

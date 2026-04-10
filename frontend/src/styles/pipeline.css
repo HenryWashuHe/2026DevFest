@@ -137,7 +137,7 @@
 
 .pv-node:active { cursor: grabbing; }
 
-.pv-node.selected { border-color: #5a5753; }
+.pv-node.selected { border-color: var(--border-hover); }
 
 .pv-node.active {
   border-color: var(--nc);
@@ -199,7 +199,7 @@
   line-height: 1.1;
 }
 
-.pv-node.pending .pv-node-label { color: #5a5753; }
+.pv-node.pending .pv-node-label { color: var(--border-hover); }
 
 .pv-node-sub {
   font-size: 0.58rem;
@@ -220,7 +220,7 @@
   line-height: 1.35;
 }
 
-.pv-node.pending .pv-node-desc { color: #4a4744; }
+.pv-node.pending .pv-node-desc { color: var(--card-hover-border); }
 
 .pv-node-chips {
   display: flex;
@@ -312,7 +312,7 @@
 
 .pv-detail-close:hover {
   color: var(--text);
-  border-color: #5a5753;
+  border-color: var(--border-hover);
 }
 
 .pv-detail-desc {

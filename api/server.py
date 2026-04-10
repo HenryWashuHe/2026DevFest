@@ -20,7 +20,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, field_validator
 
 from audio.capture import load_wav
@@ -41,7 +42,7 @@ async def lifespan(application):
 app = FastAPI(title="AuscultAI", version="0.1.0", lifespan=lifespan)
 
 ALLOWED_ORIGINS = os.getenv(
-    "CORS_ORIGINS", "http://localhost:5173,http://localhost:4173"
+    "CORS_ORIGINS", "http://localhost:5174,http://localhost:5173,http://localhost:4173,http://54.243.27.55:8000,http://54.243.27.55"
 ).split(",")
 
 app.add_middleware(
@@ -259,9 +260,6 @@ async def analyze_stream(
                 spectrogram_path=image_path,
                 patient_context=patient_ctx,
             )
-            # Update session with final results after pipeline completes
-            if event_bus._finished and not hasattr(event_bus, '_errored'):
-                session.round_count = 1
         except Exception as e:
             await event_bus.error(str(e))
 
@@ -269,12 +267,18 @@ async def analyze_stream(
     asyncio.create_task(run_pipeline())
 
     async def event_generator():
-        # Send session_id as first event
         import json
         yield f"data: {json.dumps({'agent': 'pipeline', 'status': 'init', 'message': 'Pipeline started', 'data': {'session_id': session_id}})}\n\n"
 
         async for sse_data in event_bus.stream():
             yield sse_data
+
+        # Persist final result into session after stream completes
+        final = event_bus.final_result
+        if final:
+            session.round_count = final.get("round_number", 1)
+            session.latest_analysis = final.get("analysis")
+            session.conversation_history = [{"round": 1, "result": final}]
 
     return StreamingResponse(
         event_generator(),
@@ -338,10 +342,6 @@ async def followup_stream(request: FollowUpRequest):
                 conversation_history=session.conversation_history,
                 followup_answers=request.answers,
             )
-            session.round_count += 1
-            session.conversation_history.append(
-                {"round": session.round_count, "answers": request.answers}
-            )
         except Exception as e:
             await event_bus.error(str(e))
 
@@ -352,6 +352,15 @@ async def followup_stream(request: FollowUpRequest):
         yield f"data: {json.dumps({'agent': 'pipeline', 'status': 'init', 'message': 'Follow-up analysis started', 'data': {'session_id': request.session_id}})}\n\n"
         async for sse_data in event_bus.stream():
             yield sse_data
+
+        # Persist final result into session after stream completes
+        final = event_bus.final_result
+        if final:
+            session.round_count = final.get("round_number", session.round_count + 1)
+            session.latest_analysis = final.get("analysis")
+            session.conversation_history.append(
+                {"round": session.round_count, "answers": request.answers, "result": final}
+            )
 
     return StreamingResponse(
         event_generator(),
@@ -394,3 +403,16 @@ async def get_spectrogram(session_id: str):
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "service": "AuscultAI"}
+
+
+# --- Serve frontend static build ---
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+
+if FRONTEND_DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="static")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        """Serve the React SPA for any non-API route."""
+        index = FRONTEND_DIST / "index.html"
+        return HTMLResponse(index.read_text())

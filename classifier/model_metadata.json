@@ -1,9 +1,10 @@
 {
   "input_shape": [
+    1,
     64,
-    40,
-    1
+    79
   ],
+  "input_format": "NCHW",
   "classes": [
     "normal",
     "abnormal"
@@ -11,12 +12,21 @@
   "n_mels": 64,
   "duration": 5,
   "sample_rate": 2000,
-  "test_accuracy": 0.9621211886405945,
-  "best_val_accuracy": 0.9621211886405945,
-  "training_samples": 4752,
-  "test_samples": 1188,
-  "total_recordings": 5940,
+  "hop_length": 128,
+  "n_fft": 512,
+  "fmax": 1000,
+  "bandpass_low": 25.0,
+  "bandpass_high": 900.0,
+  "rms_target": 0.1,
+  "test_accuracy": 0.9188405797101449,
+  "sensitivity": 0.8142857142857143,
+  "specificity": 0.9454545454545454,
+  "best_val_accuracy": 0.9188405797101449,
+  "training_samples": 2760,
+  "test_samples": 690,
+  "total_recordings": 3450,
   "augmented": true,
-  "architecture": "4xConv2D+BN, GlobalAvgPool, Dense(64)",
-  "training_data": "PhysioNet CinC 2016 (sets a-f)"
+  "architecture": "4xConv2D+BN+ReLU+MaxPool, GlobalAvgPool, Dense(64), Sigmoid",
+  "training_data": "PhysioNet CinC 2016 (sets a-f) + external samples",
+  "framework": "PyTorch"
 }

@@ -126,6 +126,7 @@ async def _invoke_and_parse(model, messages, agent_name: str = "unknown") -> dic
         ))
         content = await _invoke_with_retry(model, messages + [correction], agent_name=f"{agent_name}_retry")
         result = _parse_json_response(content)
+        result["_retried"] = True
         if result.get("parse_error"):
             logger.error("[%s] JSON retry also failed", agent_name)
 
@@ -493,6 +494,7 @@ async def synthesizer_node(state: DiagnosticState) -> dict:
     model = _create_model(temperature=0.3)
 
     features = state.get("audio_features", {})
+    segmentation = state.get("segmentation", {})
     quality = state.get("quality_score", {})
 
     prompt = f"""Synthesize the following specialist analyses into a final diagnosis:
@@ -507,11 +509,13 @@ async def synthesizer_node(state: DiagnosticState) -> dict:
 {json.dumps(state.get('reviewer_feedback', {}), indent=2)}
 
 4. KEY MEASURED VALUES:
-- Heart Rate: {features.get('heart_rate_bpm', 'N/A')} bpm
+- Heart Rate: {segmentation.get('heart_rate_bpm', features.get('heart_rate_bpm', 'N/A'))} bpm
 - S1/S2 Ratio: {features.get('s1_s2', {}).get('s1_s2_ratio', 'N/A')}
+- Rhythm Regularity: {segmentation.get('rhythm_regularity', 'N/A')}
 - Systolic Energy Ratio: {features.get('murmur_indicators', {}).get('systolic_energy_ratio', 'N/A')}
 - Diastolic Energy Ratio: {features.get('murmur_indicators', {}).get('diastolic_energy_ratio', 'N/A')}
 - Recording Quality: Grade {quality.get('quality_grade', '?')} ({quality.get('quality_score', 0)}/10)
+- Signal-to-Noise Ratio: {quality.get('snr_db', 'N/A')} dB
 
 Patient context:
 {json.dumps(state.get('patient_context', {}), indent=2)}

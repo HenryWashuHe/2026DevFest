@@ -30,15 +30,17 @@ class AgentEvent:
 class EventBus:
     """Async event bus for streaming pipeline progress."""
 
-    def __init__(self):
-        self._queue: asyncio.Queue[AgentEvent | None] = asyncio.Queue()
+    def __init__(self, maxsize: int = 100):
+        self._queue: asyncio.Queue[AgentEvent | None] = asyncio.Queue(maxsize=maxsize)
         self._finished = False
+        self.final_result: dict | None = None
 
     async def emit(self, agent: str, status: str, message: str, data: dict | None = None):
         event = AgentEvent(agent=agent, status=status, message=message, data=data)
         await self._queue.put(event)
 
     async def finish(self, final_result: dict):
+        self.final_result = final_result
         await self._queue.put(
             AgentEvent(agent="pipeline", status="completed", message="Analysis complete", data=final_result)
         )

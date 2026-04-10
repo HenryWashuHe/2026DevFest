@@ -1,0 +1,188 @@
+/* ── Print Stylesheet ── */
+/* Generates a clean, light-themed PDF via window.print() */
+
+@media print {
+  /* Force light theme for paper */
+  :root {
+    --bg:              #ffffff;
+    --bg-card:         #ffffff;
+    --bg-input:        #f5f4ed;
+    --bg-elevated:     #f0eee6;
+    --bg-canvas:       #ffffff;
+    --bg-surface:      #ffffff;
+    --bg-surface-raised: #f5f4ed;
+
+    --border:          #e8e6dc;
+    --border-subtle:   #f0eee6;
+
+    --text:            #141413;
+    --text-secondary:  #5e5d59;
+    --text-muted:      #87867f;
+
+    --accent:          #c96442;
+    --accent-hover:    #b8573a;
+    --accent-light:    rgba(201, 100, 66, 0.08);
+
+    --shadow-sm:       none;
+    --shadow-md:       none;
+    --shadow-lg:       none;
+    --shadow-ring:     none;
+  }
+
+  /* Page setup */
+  @page {
+    margin: 0.75in;
+    size: letter;
+  }
+
+  body {
+    font-size: 11pt;
+    line-height: 1.5;
+    color: #141413;
+    background: #ffffff;
+  }
+
+  /* Hide interactive / non-print elements */
+  .no-print,
+  .rpt-topbar,
+  .theme-toggle,
+  .rpt-download-btn,
+  .av-back-btn,
+  .rpt-collapsible-trigger svg:last-child {
+    display: none !important;
+  }
+
+  /* Show print-only elements */
+  .print-only {
+    display: block !important;
+  }
+
+  .rpt-print-header {
+    margin-bottom: 16pt;
+    padding-bottom: 12pt;
+    border-bottom: 1pt solid #e8e6dc;
+    text-align: center;
+  }
+
+  .rpt-print-header h1 {
+    font-family: Georgia, serif;
+    font-size: 18pt;
+    font-weight: 500;
+    color: #141413;
+    margin-bottom: 6pt;
+  }
+
+  .rpt-print-meta {
+    font-size: 9pt;
+    color: #87867f;
+  }
+
+  /* Remove backgrounds and shadows from cards */
+  .rpt-container {
+    padding: 0;
+    min-height: auto;
+  }
+
+  .rpt-content {
+    max-width: 100%;
+    padding: 0;
+    gap: 10pt;
+  }
+
+  .rpt-section {
+    background: none;
+    border: none;
+    box-shadow: none;
+    padding: 8pt 0;
+    border-bottom: 0.5pt solid #e8e6dc;
+    border-radius: 0;
+    margin-top: 0;
+    page-break-inside: avoid;
+  }
+
+  .rpt-hero-section {
+    border-bottom: none;
+    padding: 0;
+  }
+
+  .rpt-hero {
+    background: #f5f4ed;
+    border: 0.5pt solid #e8e6dc;
+    border-radius: 6pt;
+    box-shadow: none;
+    padding: 14pt 18pt;
+    page-break-inside: avoid;
+  }
+
+  /* Section headers */
+  .rpt-section-header h2 {
+    font-size: 11pt;
+  }
+
+  /* Diagnosis cards */
+  .rpt-dx-card {
+    background: #f5f4ed;
+    border-radius: 4pt;
+    page-break-inside: avoid;
+  }
+
+  .rpt-dx-header {
+    cursor: default;
+  }
+
+  /* Force all diagnosis reasoning visible */
+  .rpt-dx-reasoning {
+    display: block !important;
+    height: auto !important;
+    opacity: 1 !important;
+  }
+
+  /* Force collapsible content visible */
+  .rpt-collapsible-body {
+    display: block !important;
+    height: auto !important;
+    opacity: 1 !important;
+  }
+
+  /* Evidence grid */
+  .rpt-evidence-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 12pt;
+  }
+
+  /* Bias and missed items */
+  .rpt-bias-card,
+  .rpt-missed-item,
+  .rpt-red-flag-item {
+    page-break-inside: avoid;
+  }
+
+  /* SOAP */
+  .rpt-soap-row {
+    page-break-inside: avoid;
+  }
+
+  /* Confidence ring — just show text in print */
+  .rpt-confidence-ring svg {
+    width: 40pt;
+    height: 40pt;
+  }
+
+  /* Links */
+  a { color: #c96442; text-decoration: none; }
+
+  /* Images */
+  img {
+    max-width: 100%;
+    page-break-inside: avoid;
+  }
+
+  /* Footer disclaimer */
+  .av-disclaimer {
+    font-size: 8pt;
+    color: #87867f;
+    border-top: 0.5pt solid #e8e6dc;
+    padding-top: 8pt;
+    margin-top: 16pt;
+  }
+}

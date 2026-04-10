@@ -3,14 +3,18 @@ import { motion, AnimatePresence } from "framer-motion"
 import "./App.css"
 import PatientForm from "./components/PatientForm"
 import AudioUpload from "./components/AudioUpload"
+import AuscultationLocationPicker from "./components/AuscultationLocationPicker"
 import AnalysisView from "./components/AnalysisView"
 import ReportView from "./components/ReportView"
+import ThemeToggle from "./components/ThemeToggle"
 import useAppState from "./hooks/useAppState"
 import useSSEStream from "./hooks/useSSEStream"
+import useTheme from "./hooks/useTheme"
 
 const API_BASE = ""
 
 function App() {
+  const { theme, toggleTheme } = useTheme()
   const { state, dispatch, setPatient, setAudioFile, setError } = useAppState()
   const {
     patient, audioFile, loading, error, sessionId,
@@ -101,6 +105,7 @@ function App() {
               <h1>AuscultAI</h1>
               <p>AI-Powered Auscultation Assistant</p>
             </div>
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </header>
 
           {error && (
@@ -110,23 +115,50 @@ function App() {
             </div>
           )}
 
-          <div className="main-grid">
-            <div className="card">
-              <h2>Patient Information</h2>
+          <div className="guided-flow">
+            <section className="guided-step">
+              <div className="guided-step-header">
+                <span className="guided-step-num">1</span>
+                <div>
+                  <h2 className="guided-step-title">Patient Context</h2>
+                  <p className="guided-step-desc">Demographics and clinical history</p>
+                </div>
+              </div>
               <PatientForm patient={patient} onChange={setPatient} />
-            </div>
+            </section>
 
-            <div className="card">
-              <h2>Audio Recording</h2>
+            <section className="guided-step">
+              <div className="guided-step-header">
+                <span className="guided-step-num">2</span>
+                <div>
+                  <h2 className="guided-step-title">Recording Location</h2>
+                  <p className="guided-step-desc">Where the stethoscope was placed</p>
+                </div>
+              </div>
+              <AuscultationLocationPicker
+                value={patient.auscultation_location}
+                onChange={(loc) => setPatient({ ...patient, auscultation_location: loc })}
+              />
+            </section>
+
+            <section className="guided-step">
+              <div className="guided-step-header">
+                <span className="guided-step-num">3</span>
+                <div>
+                  <h2 className="guided-step-title">Audio Recording</h2>
+                  <p className="guided-step-desc">Upload a heart or lung sound recording</p>
+                </div>
+              </div>
               <AudioUpload file={audioFile} onFileSelect={setAudioFile} />
-              <button
-                className="btn-primary"
-                onClick={handleAnalyze}
-                disabled={!audioFile || loading}
-              >
-                {loading ? "Analyzing..." : "Analyze Recording"}
-              </button>
-            </div>
+            </section>
+
+            <button
+              className="btn-primary guided-cta"
+              onClick={handleAnalyze}
+              disabled={!audioFile || loading}
+            >
+              {loading ? "Analyzing..." : "Analyze Recording"}
+            </button>
           </div>
 
           <p className="disclaimer">
@@ -152,6 +184,8 @@ function App() {
             error={error}
             onBack={handleBack}
             onViewReport={handleViewReport}
+            theme={theme}
+            onToggleTheme={toggleTheme}
           />
         </motion.div>
       )}
@@ -175,6 +209,8 @@ function App() {
             onFollowUp={handleFollowUp}
             onBack={handleBackToPipeline}
             loading={loading}
+            theme={theme}
+            onToggleTheme={toggleTheme}
           />
         </motion.div>
       )}

@@ -70,9 +70,9 @@ function DiagnosisCard({ dx, index }) {
         )}
       </div>
       <p className="reasoning">{dx.reasoning}</p>
-      {dx.supporting_evidence && (
+      {(dx.supporting_evidence || dx.supporting_measurements) && (
         <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {(Array.isArray(dx.supporting_evidence) ? dx.supporting_evidence : [dx.supporting_evidence]).map((ev, i) => (
+          {(Array.isArray(dx.supporting_evidence || dx.supporting_measurements) ? (dx.supporting_evidence || dx.supporting_measurements) : [dx.supporting_evidence || dx.supporting_measurements]).map((ev, i) => (
             <span key={i} className="evidence-tag">{ev}</span>
           ))}
         </div>

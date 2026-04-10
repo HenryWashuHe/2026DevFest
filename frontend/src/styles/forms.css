@@ -30,8 +30,10 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-size: 0.85rem;
-  font-family: inherit;
+  font-size: 0.88rem;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: -0.01em;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
@@ -75,7 +77,7 @@
 }
 
 .pf-pill:hover {
-  border-color: #5a5753;
+  border-color: var(--border-hover);
   color: var(--text-secondary);
 }
 
@@ -86,58 +88,161 @@
   box-shadow: 0 0 0 1px var(--accent), 0 2px 8px var(--accent-glow);
 }
 
-/* Location picker */
-.pf-locs {
+/* ── Tag Chips ── */
+.tc { display: flex; flex-direction: column; gap: 8px; }
+
+.tc-tags-input {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-}
-
-.pf-loc {
-  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 11px;
+  gap: 5px;
+  padding: 7px 10px;
+  background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--bg-input);
-  color: var(--text-muted);
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.2s;
+  min-height: 40px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  cursor: text;
 }
 
-.pf-loc:hover {
-  border-color: #5a5753;
-}
-
-.pf-loc.active {
+.tc-tags-input:focus-within {
   border-color: var(--accent);
-  background: var(--accent-light);
-  color: var(--accent-hover);
+  box-shadow: 0 0 0 3px var(--accent-light);
 }
 
-.pf-loc-short {
-  font-size: 0.6rem;
-  font-weight: 800;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  background: var(--bg-card);
+.tc-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: var(--accent-light);
+  color: var(--accent);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tc-tag-x {
   display: flex;
   align-items: center;
   justify-content: center;
-  letter-spacing: 0;
+  width: 14px;
+  height: 14px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  border-radius: 3px;
+  opacity: 0.6;
+  transition: opacity 0.15s;
 }
 
-.pf-loc.active .pf-loc-short {
-  background: var(--accent);
-  color: #faf9f5;
+.tc-tag-x:hover { opacity: 1; }
+
+.tc-input {
+  flex: 1;
+  min-width: 80px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  outline: none;
+  padding: 2px 0;
 }
 
-.pf-loc-name {
-  font-size: 0.72rem;
+.tc-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.tc-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tc-chip {
+  padding: 4px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.7rem;
   font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.tc-chip:hover {
+  border-color: var(--accent);
+  border-style: solid;
+  color: var(--accent);
+  background: var(--accent-light);
+}
+
+/* ── Auscultation Location Picker ── */
+.alp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.alp-diagram {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.alp-svg {
+  width: 200px;
+  height: auto;
+  user-select: none;
+}
+
+.alp-info {
+  text-align: center;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alp-selected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alp-selected-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.alp-selected-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+  display: block;
+}
+
+.alp-selected-desc {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  display: block;
+}
+
+.alp-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 /* ── Audio Upload ── */

@@ -1,6 +1,7 @@
 import { motion } from "framer-motion"
 import { ArrowLeft, FileText } from "lucide-react"
 import PipelineVisualizer from "./PipelineVisualizer"
+import ThemeToggle from "./ThemeToggle"
 
 export default function AnalysisView({
   pipelineEvents,
@@ -10,6 +11,8 @@ export default function AnalysisView({
   error,
   onBack,
   onViewReport,
+  theme,
+  onToggleTheme,
 }) {
   return (
     <div className="av-container">
@@ -24,7 +27,8 @@ export default function AnalysisView({
           <span>Back</span>
         </button>
         <h1 className="av-topbar-title">AuscultAI</h1>
-        <div className="av-topbar-right">
+        <div className="av-topbar-right" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
           {loading && (
             <motion.span
               className="av-topbar-status"
