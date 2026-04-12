@@ -346,3 +346,82 @@
   color: var(--danger);
   background: var(--danger-light);
 }
+
+/* ── Audio Upload — wrapper + record button ── */
+.au-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.au-record-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 10px 16px;
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.au-record-btn:hover {
+  background: var(--accent-light);
+}
+
+/* ── Recording in progress ── */
+.au-recording {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 16px;
+  border: 2px solid var(--danger, #e05555);
+  border-radius: var(--radius);
+  background: var(--danger-light, rgba(224, 85, 85, 0.06));
+}
+
+.au-recording-pulse {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--danger, #e05555);
+  animation: pulse-rec 1s ease-in-out infinite;
+}
+
+@keyframes pulse-rec {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+.au-recording-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.au-recording-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--danger, #e05555);
+}
+
+.au-recording-countdown {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.au-recording-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}

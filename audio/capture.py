@@ -9,6 +9,12 @@ DEFAULT_SAMPLE_RATE = 44100
 DEFAULT_DURATION = 15
 
 
+def save_wav(file_path: str, audio: np.ndarray, sample_rate: int) -> None:
+    """Save a float32 audio array to a 16-bit WAV file."""
+    audio_int16 = (audio * 32767).clip(-32768, 32767).astype(np.int16)
+    wavfile.write(file_path, sample_rate, audio_int16)
+
+
 def load_wav(file_path: str) -> tuple[np.ndarray, int]:
     """Load a .wav file and return (audio_array, sample_rate).
 

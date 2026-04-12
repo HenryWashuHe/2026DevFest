@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import "./App.css"
 import PatientForm from "./components/PatientForm"
@@ -31,6 +31,45 @@ function App() {
   }), [dispatch])
 
   const { startStream } = useSSEStream(sseCallbacks)
+
+  const [recording, setRecording] = useState(false)
+  const [recordingSecondsLeft, setRecordingSecondsLeft] = useState(15)
+
+  const handleRecord = useCallback(async () => {
+    if (patient.age === "" || patient.age === null || patient.age === undefined) {
+      setError("Please enter the patient's age before recording.")
+      return
+    }
+
+    setRecording(true)
+    setRecordingSecondsLeft(15)
+
+    const countdown = setInterval(() => {
+      setRecordingSecondsLeft((s) => {
+        if (s <= 1) { clearInterval(countdown); return 0 }
+        return s - 1
+      })
+    }, 1000)
+
+    dispatch({ type: "START_ANALYSIS" })
+    window.scrollTo({ top: 0 })
+
+    const formData = new FormData()
+    formData.append("age", String(parseInt(patient.age, 10) || 0))
+    formData.append("sex", patient.sex || "unknown")
+    formData.append("symptoms", patient.symptoms)
+    formData.append("medical_history", patient.medical_history)
+    formData.append("auscultation_location", patient.auscultation_location)
+    formData.append("duration", "15")
+
+    await startStream(`${API_BASE}/api/record/stream`, {
+      method: "POST",
+      body: formData,
+    })
+
+    clearInterval(countdown)
+    setRecording(false)
+  }, [patient, dispatch, setError, startStream])
 
   const handleAnalyze = useCallback(async () => {
     if (!audioFile) return
@@ -154,7 +193,13 @@ function App() {
                   <p className="guided-step-desc">Upload a heart or lung sound recording</p>
                 </div>
               </div>
-              <AudioUpload file={audioFile} onFileSelect={setAudioFile} />
+              <AudioUpload
+                file={audioFile}
+                onFileSelect={setAudioFile}
+                onRecord={handleRecord}
+                recording={recording}
+                recordingSecondsLeft={recordingSecondsLeft}
+              />
             </section>
 
             <button

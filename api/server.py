@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, field_validator
 
-from audio.capture import load_wav
+from audio.capture import load_wav, record_audio, save_wav
 from audio.dsp import process_audio
 from audio.spectrogram import audio_to_spectrogram_image
 from audio.features import extract_features
@@ -286,6 +286,79 @@ async def analyze_stream(
             session.latest_analysis = final.get("analysis")
             session.conversation_history = [{"round": 1, "result": final}]
             session.baseline_features = final.get("audio_features", {})
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/api/record/stream")
+async def record_stream(
+    age: int = Form(0),
+    sex: str = Form("unknown"),
+    symptoms: str = Form(""),
+    medical_history: str = Form(""),
+    auscultation_location: str = Form("not specified"),
+    duration: int = Form(15),
+):
+    """Record live audio from mic → run full pipeline → stream SSE events."""
+    session_id = str(uuid.uuid4())
+    event_bus = EventBus()
+
+    async def run_pipeline():
+        try:
+            await event_bus.emit(
+                agent="recording",
+                status="started",
+                message=f"Recording {duration}s from microphone — place stethoscope on chest now...",
+                data={"duration": duration},
+            )
+
+            loop = asyncio.get_event_loop()
+            audio, sample_rate = await loop.run_in_executor(
+                None, lambda: record_audio(duration=duration)
+            )
+
+            audio_temp = SPECTROGRAM_DIR / f"{session_id}.wav"
+            save_wav(str(audio_temp), audio, sample_rate)
+            logger.info("Live recording saved: %s", audio_temp)
+
+            await event_bus.emit(
+                agent="recording",
+                status="completed",
+                message="Recording complete. Processing audio...",
+            )
+
+            image_path, dur = _process_audio_file(str(audio_temp))
+            patient_ctx = _parse_patient_ctx(
+                age, sex, symptoms, medical_history, auscultation_location, dur
+            )
+
+            session = SessionState(patient_context=patient_ctx, spectrogram_path=image_path)
+            sessions[session_id] = session
+
+            await run_diagnosis_streaming(
+                event_bus=event_bus,
+                spectrogram_path=image_path,
+                patient_context=patient_ctx,
+            )
+        except Exception as e:
+            logger.exception("Record pipeline error")
+            await event_bus.error(str(e))
+
+    asyncio.create_task(run_pipeline())
+
+    async def event_generator():
+        import json
+        yield f"data: {json.dumps({'agent': 'pipeline', 'status': 'init', 'message': 'Recording started', 'data': {'session_id': session_id}})}\n\n"
+        async for sse_data in event_bus.stream():
+            yield sse_data
 
     return StreamingResponse(
         event_generator(),
