@@ -79,6 +79,11 @@ function App() {
     [sessionId]
   )
 
+  const audioUrl = useMemo(
+    () => sessionId ? `${API_BASE}/api/audio/${sessionId}` : null,
+    [sessionId]
+  )
+
   const handleViewReport = useCallback(() => {
     dispatch({ type: "SET_VIEW", payload: "report" })
     window.scrollTo({ top: 0 })
@@ -103,7 +108,7 @@ function App() {
           <header className="app-header">
             <div>
               <h1>AuscultAI</h1>
-              <p>AI-Powered Auscultation Assistant</p>
+              <p>Multimodal auscultation decision support — built for point-of-care clinicians and medical trainees</p>
             </div>
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </header>
@@ -162,8 +167,9 @@ function App() {
           </div>
 
           <p className="disclaimer">
-            AuscultAI is an educational/screening tool only. Not a diagnostic device.
-            Always consult a qualified healthcare professional.
+            AuscultAI pairs a Raspberry Pi stethoscope with Gemini multimodal reasoning to
+            surface findings a clinician can act on at the bedside — and a trainee can learn from.
+            Screening and educational use only; not a diagnostic device.
           </p>
         </motion.div>
       )}
@@ -205,6 +211,7 @@ function App() {
             reviewerFeedback={reviewerFeedback}
             round={round}
             spectrogramUrl={spectrogramUrl}
+            audioUrl={audioUrl}
             patient={patient}
             onFollowUp={handleFollowUp}
             onBack={handleBackToPipeline}

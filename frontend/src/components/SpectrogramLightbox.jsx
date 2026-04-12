@@ -73,11 +73,18 @@ export default function SpectrogramLightbox({ isOpen, onClose, spectrogramUrl, f
   )
 }
 
-export function ExpandHint() {
+export function ExpandHint({ onClick }) {
   return (
-    <div className="spectrogram-expand-hint">
+    <button
+      type="button"
+      className="spectrogram-expand-hint"
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick?.()
+      }}
+    >
       <ZoomIn size={13} />
       <span>Click to expand</span>
-    </div>
+    </button>
   )
 }

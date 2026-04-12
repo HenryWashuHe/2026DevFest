@@ -27,8 +27,9 @@ from pydantic import BaseModel, field_validator
 from audio.capture import load_wav
 from audio.dsp import process_audio
 from audio.spectrogram import audio_to_spectrogram_image
+from audio.features import extract_features
 from gemini.events import EventBus
-from gemini.graph import run_diagnosis, run_diagnosis_streaming
+from gemini.graph import run_diagnosis, run_diagnosis_streaming, run_maneuver_comparison
 
 
 @asynccontextmanager
@@ -72,6 +73,11 @@ class SessionState:
     latest_analysis: dict | None = None
     created_at: float = field(default_factory=time.time)
     last_accessed: float = field(default_factory=time.time)
+    # Maneuver comparison state
+    baseline_features: dict = field(default_factory=dict)
+    maneuver_spectrogram_path: str | None = None
+    maneuver_audio_path: str | None = None
+    maneuver_comparison: dict | None = None
 
     def touch(self):
         self.last_accessed = time.time()
@@ -279,6 +285,7 @@ async def analyze_stream(
             session.round_count = final.get("round_number", 1)
             session.latest_analysis = final.get("analysis")
             session.conversation_history = [{"round": 1, "result": final}]
+            session.baseline_features = final.get("audio_features", {})
 
     return StreamingResponse(
         event_generator(),
@@ -373,6 +380,97 @@ async def followup_stream(request: FollowUpRequest):
     )
 
 
+@app.post("/api/maneuver")
+async def maneuver_compare(
+    audio_file: UploadFile = File(...),
+    session_id: str = Form(...),
+    maneuver_id: str = Form(...),
+):
+    """Upload a post-maneuver recording; compare it against the baseline via Gemini."""
+    try:
+        uuid.UUID(session_id)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail="Invalid session ID format") from err
+
+    session = _get_session(session_id)
+
+    # Find the suggested maneuver metadata from the latest analysis
+    suggestions = (session.latest_analysis or {}).get("suggested_maneuvers", []) or []
+    maneuver = next((m for m in suggestions if m.get("id") == maneuver_id), None)
+    if maneuver is None:
+        raise HTTPException(status_code=400, detail=f"Unknown maneuver id: {maneuver_id}")
+
+    # Save the post-maneuver audio to a distinct path
+    content = await audio_file.read()
+    if len(content) == 0:
+        raise HTTPException(status_code=400, detail="Audio file is empty")
+    if len(content) > MAX_AUDIO_SIZE:
+        raise HTTPException(status_code=400, detail="Audio file too large (max 50 MB)")
+
+    maneuver_audio_path = SPECTROGRAM_DIR / f"{session_id}_maneuver_{maneuver_id}.wav"
+    maneuver_audio_path.write_bytes(content)
+
+    try:
+        # Run the same DSP pipeline on the new audio
+        audio, sample_rate = load_wav(str(maneuver_audio_path))
+        filtered_audio = process_audio(audio, sample_rate)
+        maneuver_spec_path = str(maneuver_audio_path).replace(".wav", "_spec.png")
+        _, maneuver_spec_path = audio_to_spectrogram_image(
+            filtered_audio, sample_rate, maneuver_spec_path
+        )
+        post_features = extract_features(filtered_audio, sample_rate)
+
+        # Run comparison via Gemini
+        current_dx = (session.latest_analysis or {}).get("differential_diagnosis", [])
+        comparison = await run_maneuver_comparison(
+            baseline_spectrogram_path=session.spectrogram_path,
+            post_spectrogram_path=maneuver_spec_path,
+            maneuver=maneuver,
+            baseline_features=session.baseline_features,
+            post_features=post_features,
+            current_differential=current_dx,
+        )
+
+        session.maneuver_spectrogram_path = maneuver_spec_path
+        session.maneuver_audio_path = str(maneuver_audio_path)
+        session.maneuver_comparison = comparison
+        session.touch()
+
+        return {
+            "success": True,
+            "session_id": session_id,
+            "maneuver": maneuver,
+            "comparison": comparison,
+        }
+    except Exception as e:
+        logger.exception("Maneuver comparison failed")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@app.get("/api/maneuver/spectrogram/{session_id}")
+async def get_maneuver_spectrogram(session_id: str):
+    """Serve the post-maneuver spectrogram."""
+    session = _get_session(session_id)
+    if not session.maneuver_spectrogram_path:
+        raise HTTPException(status_code=404, detail="No maneuver recording yet")
+    path = Path(session.maneuver_spectrogram_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Maneuver spectrogram not found")
+    return FileResponse(str(path), media_type="image/png")
+
+
+@app.get("/api/maneuver/audio/{session_id}")
+async def get_maneuver_audio(session_id: str):
+    """Serve the post-maneuver audio."""
+    session = _get_session(session_id)
+    if not session.maneuver_audio_path:
+        raise HTTPException(status_code=404, detail="No maneuver recording yet")
+    path = Path(session.maneuver_audio_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Maneuver audio not found")
+    return FileResponse(str(path), media_type="audio/wav")
+
+
 @app.get("/api/sessions/{session_id}")
 async def get_session(session_id: str):
     """Get current state of a diagnostic session."""
@@ -398,6 +496,18 @@ async def get_spectrogram(session_id: str):
         raise HTTPException(status_code=404, detail="Spectrogram not found")
 
     return FileResponse(str(spec_path), media_type="image/png")
+
+
+@app.get("/api/audio/{session_id}")
+async def get_audio(session_id: str):
+    """Serve the raw WAV recording for a session (enables UI playback synced with spectrogram)."""
+    session = _get_session(session_id)
+
+    audio_path = Path(session.spectrogram_path.replace("_spec.png", ".wav"))
+    if not audio_path.exists():
+        raise HTTPException(status_code=404, detail="Audio not found")
+
+    return FileResponse(str(audio_path), media_type="audio/wav")
 
 
 @app.get("/api/health")

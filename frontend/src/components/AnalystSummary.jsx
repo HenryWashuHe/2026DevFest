@@ -2,6 +2,45 @@ import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronDown, Microscope } from "lucide-react"
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;")
+}
+
+function Markdown({ text }) {
+  if (!text) return null
+  const lines = String(text).split("\n")
+  return (
+    <div className="as-markdown">
+      {lines.map((line, i) => {
+        const trimmed = line.trim()
+        if (!trimmed) return <br key={i} />
+        // Headers
+        const h3 = /^###\s+(.*)/.exec(trimmed)
+        if (h3) return <h4 key={i}>{h3[1]}</h4>
+        const h2 = /^##\s+(.*)/.exec(trimmed)
+        if (h2) return <h3 key={i}>{h2[1]}</h3>
+        const h1 = /^#\s+(.*)/.exec(trimmed)
+        if (h1) return <h3 key={i}>{h1[1]}</h3>
+        const isBullet = /^[-*]\s/.test(trimmed)
+        const content = trimmed.replace(/^[-*]\s/, "")
+        const safe = escapeHtml(content)
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/\*(.+?)\*/g, "<em>$1</em>")
+          .replace(/`(.+?)`/g, "<code>$1</code>")
+        if (isBullet) {
+          return <div key={i} className="as-markdown-bullet" dangerouslySetInnerHTML={{ __html: safe }} />
+        }
+        return <p key={i} dangerouslySetInnerHTML={{ __html: safe }} />
+      })}
+    </div>
+  )
+}
+
 function extractKeyPoints(summary) {
   if (!summary) return []
 
@@ -98,7 +137,7 @@ export default function AnalystSummary({ summary }) {
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.25 }}
           >
-            <p>{summary}</p>
+            <Markdown text={summary} />
           </motion.div>
         )}
       </AnimatePresence>

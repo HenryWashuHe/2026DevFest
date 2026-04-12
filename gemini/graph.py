@@ -27,6 +27,8 @@ from gemini.agents import (
     CLINICAL_REASONER,
     DIFFERENTIAL_REVIEWER,
     FOLLOWUP_STRATEGIST,
+    MANEUVER_ADVISOR,
+    MANEUVER_COMPARATOR,
     SYNTHESIZER,
 )
 
@@ -42,6 +44,7 @@ class DiagnosticState(TypedDict):
     patient_context: dict
     conversation_history: list[dict]
     followup_answers: dict[str, str]
+    suggested_maneuvers: list[dict]
 
     # Signal processing outputs
     audio_features: dict
@@ -592,6 +595,57 @@ Generate 2-3 questions that will best discriminate between the top diagnoses."""
         return {}
 
 
+async def maneuver_advisor_node(state: DiagnosticState) -> dict:
+    """Maneuver Advisor — decide which dynamic auscultation maneuvers would best discriminate."""
+    logger.info("[maneuver_advisor] Selecting discriminating maneuvers")
+    await asyncio.sleep(AGENT_DELAY_SECONDS)
+    model = _create_model(temperature=0.2)
+
+    final = state.get("final_analysis", {})
+    dx = final.get("differential_diagnosis", [])
+    patient = state.get("patient_context", {})
+    features = state.get("audio_features", {})
+
+    # Only suggest maneuvers if there's diagnostic ambiguity to resolve
+    if not dx:
+        return {"suggested_maneuvers": []}
+
+    prompt = f"""Current differential diagnosis:
+{json.dumps(dx, indent=2)}
+
+Patient context:
+{json.dumps(patient, indent=2)}
+
+Auscultation location already used: {patient.get('auscultation_location', 'not specified')}
+
+Measured acoustic features (summary):
+- Systolic energy ratio: {features.get('murmur_indicators', {}).get('systolic_energy_ratio', 'N/A')}
+- Diastolic energy ratio: {features.get('murmur_indicators', {}).get('diastolic_energy_ratio', 'N/A')}
+- Spectral centroid: {features.get('spectral', {}).get('centroid_hz', 'N/A')} Hz
+- S1/S2 ratio: {features.get('s1_s2', {}).get('s1_s2_ratio', 'N/A')}
+
+Select up to TWO maneuvers that would most improve diagnostic confidence. If the current differential is already clear and no maneuver adds value, return an empty list."""
+
+    messages = [
+        SystemMessage(content=MANEUVER_ADVISOR),
+        HumanMessage(content=prompt),
+    ]
+
+    try:
+        result = await _invoke_and_parse(model, messages, agent_name="maneuver_advisor")
+        suggestions = result.get("suggested_maneuvers", []) or []
+        # Merge suggestions into final_analysis so the frontend can read them
+        updated_final = {**final, "suggested_maneuvers": suggestions}
+        logger.info("[maneuver_advisor] %d maneuver(s) suggested", len(suggestions))
+        return {
+            "suggested_maneuvers": suggestions,
+            "final_analysis": updated_final,
+        }
+    except Exception as e:
+        logger.error("[maneuver_advisor] Failed: %s", e)
+        return {"suggested_maneuvers": []}
+
+
 # --- Conditional Edges ---
 
 
@@ -616,6 +670,7 @@ def build_diagnostic_graph() -> StateGraph:
     graph.add_node("reviewer", reviewer_node)
     graph.add_node("synthesizer", synthesizer_node)
     graph.add_node("followup_strategist", followup_strategist_node)
+    graph.add_node("maneuver_advisor", maneuver_advisor_node)
 
     # Linear flow: prepare → analyst → reasoner → reviewer → synthesizer → followup_strategist
     graph.set_entry_point("prepare")
@@ -633,7 +688,8 @@ def build_diagnostic_graph() -> StateGraph:
             "done": "followup_strategist",
         },
     )
-    graph.add_edge("followup_strategist", END)
+    graph.add_edge("followup_strategist", "maneuver_advisor")
+    graph.add_edge("maneuver_advisor", END)
 
     return graph.compile()
 
@@ -674,6 +730,11 @@ AGENT_DESCRIPTIONS = {
         "description": "Generating targeted questions to discriminate between top diagnoses",
         "icon": "message-circle",
     },
+    "maneuver_advisor": {
+        "label": "Maneuver Advisor",
+        "description": "Selecting dynamic auscultation maneuvers to discriminate between top diagnoses",
+        "icon": "zap",
+    },
 }
 
 
@@ -705,6 +766,7 @@ def _build_initial_state(
         "reasoner_diagnosis": {},
         "reviewer_feedback": {},
         "final_analysis": {},
+        "suggested_maneuvers": [],
         "round_number": 0,
         "confidence": "low",
         "needs_reanalysis": False,
@@ -759,7 +821,7 @@ async def run_diagnosis_streaming(
 
     try:
         accumulated_state = dict(initial_state)
-        node_order = ["prepare", "analyst", "reasoner", "reviewer", "synthesizer", "followup_strategist"]
+        node_order = ["prepare", "analyst", "reasoner", "reviewer", "synthesizer", "followup_strategist", "maneuver_advisor"]
         started_nodes = set()
 
         # Emit first node as started immediately
@@ -851,4 +913,62 @@ def _get_preview(node_name: str, output: dict) -> dict | None:
             "missed_conditions": len(fb.get("missed_conditions", [])),
             "quality": fb.get("overall_quality"),
         }
+    if node_name == "maneuver_advisor":
+        maneuvers = output.get("suggested_maneuvers", [])
+        return {
+            "maneuver_count": len(maneuvers),
+            "top_maneuver": maneuvers[0].get("label") if maneuvers else None,
+        }
     return None
+
+
+async def run_maneuver_comparison(
+    baseline_spectrogram_path: str,
+    post_spectrogram_path: str,
+    maneuver: dict,
+    baseline_features: dict,
+    post_features: dict,
+    current_differential: list[dict],
+) -> dict:
+    """Compare baseline and post-maneuver recordings to update differential."""
+    logger.info("[maneuver_comparator] Comparing baseline vs post-%s", maneuver.get("id", "?"))
+    model = _create_model(temperature=0.3)
+
+    baseline_b64 = _load_image_b64(baseline_spectrogram_path)
+    post_b64 = _load_image_b64(post_spectrogram_path)
+
+    prompt = f"""Two recordings from the same patient:
+
+MANEUVER PERFORMED: {maneuver.get('label', maneuver.get('id', 'unknown'))}
+Expected effects by condition: {json.dumps(maneuver.get('expected_effect', {}), indent=2)}
+What to listen for: {maneuver.get('listen_for', 'N/A')}
+
+BASELINE measured features:
+{json.dumps(baseline_features, indent=2)[:2000]}
+
+POST-MANEUVER measured features:
+{json.dumps(post_features, indent=2)[:2000]}
+
+CURRENT DIFFERENTIAL (before maneuver):
+{json.dumps(current_differential, indent=2)}
+
+Two spectrogram images are attached in order: [0] = BASELINE, [1] = POST-MANEUVER.
+Compare them and update the differential based on the observed response."""
+
+    content = [
+        {"type": "text", "text": prompt},
+        {"type": "image_url", "image_url": f"data:image/png;base64,{baseline_b64}"},
+        {"type": "image_url", "image_url": f"data:image/png;base64,{post_b64}"},
+    ]
+
+    messages = [
+        SystemMessage(content=MANEUVER_COMPARATOR),
+        HumanMessage(content=content),
+    ]
+
+    try:
+        result = await _invoke_and_parse(model, messages, agent_name="maneuver_comparator")
+        return result
+    except Exception as e:
+        logger.error("[maneuver_comparator] Failed: %s", e)
+        return {"error": str(e), "changes_observed": {}, "updated_differential": []}

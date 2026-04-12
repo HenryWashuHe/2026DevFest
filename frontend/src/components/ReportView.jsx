@@ -6,6 +6,7 @@ import {
   Activity, BookOpen, TrendingUp, Download,
 } from "lucide-react"
 import AnnotatedSpectrogram from "./AnnotatedSpectrogram"
+import ManeuverPanel from "./ManeuverPanel"
 import SpectrogramLightbox, { ExpandHint } from "./SpectrogramLightbox"
 import ClassifierBar from "./ClassifierBar"
 import KeyMetrics from "./KeyMetrics"
@@ -232,6 +233,7 @@ export default function ReportView({
   reviewerFeedback,
   round,
   spectrogramUrl,
+  audioUrl,
   patient,
   onFollowUp,
   onBack,
@@ -255,7 +257,15 @@ export default function ReportView({
     red_flags = [],
     clinical_note_soap,
     follow_up_questions = [],
+    suggested_maneuvers = [],
   } = analysis
+
+  // Extract session id from spectrogramUrl so ManeuverPanel can post back
+  const sessionId = (() => {
+    if (!spectrogramUrl) return null
+    const m = spectrogramUrl.match(/\/api\/spectrogram\/([^/?]+)/)
+    return m ? m[1] : null
+  })()
 
   const biases = reviewerFeedback?.biases_detected || []
   const missed = reviewerFeedback?.missed_conditions || []
@@ -343,6 +353,19 @@ export default function ReportView({
           </Section>
         )}
 
+        {/* Agentic Action — Maneuver Panel */}
+        {suggested_maneuvers.length > 0 && (
+          <Section delay={0.08} className="rpt-full-width no-print">
+            <ManeuverPanel
+              maneuvers={suggested_maneuvers}
+              sessionId={sessionId}
+              baselineSpectrogramUrl={spectrogramUrl}
+              baselineFindings={analystFindings}
+              baselineAudioUrl={audioUrl}
+            />
+          </Section>
+        )}
+
         {/* 3. Key Metrics — full width visual cards */}
         <KeyMetricsSection analystFindings={analystFindings} />
 
@@ -356,15 +379,13 @@ export default function ReportView({
                 <h2>Spectrogram</h2>
               </div>
               {spectrogramUrl ? (
-                <div
-                  className="rpt-spectrogram-clickable"
-                  onClick={() => setLightboxOpen(true)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => e.key === "Enter" && setLightboxOpen(true)}
-                >
-                  <AnnotatedSpectrogram spectrogramUrl={spectrogramUrl} findings={analystFindings} />
-                  <ExpandHint />
+                <div className="rpt-spectrogram-clickable">
+                  <AnnotatedSpectrogram
+                    spectrogramUrl={spectrogramUrl}
+                    findings={analystFindings}
+                    audioUrl={audioUrl}
+                  />
+                  <ExpandHint onClick={() => setLightboxOpen(true)} />
                 </div>
               ) : (
                 <div className="rpt-empty">No spectrogram available</div>

@@ -54,10 +54,11 @@ def save_spectrogram_image(
     fmax: float = DEFAULT_FMAX,
     figsize: tuple[int, int] = (14, 6),
 ) -> str:
-    """Save mel spectrogram as PNG image optimized for clinical analysis.
+    """Save a BARE mel-spectrogram PNG — plot area only, no axes/colorbar/title.
 
-    Uses a 35 dB dynamic range window so subtle murmurs and extra
-    heart sounds are visible alongside louder S1/S2 peaks.
+    The frontend overlays bounding boxes (as percentage coordinates) on top of this
+    image, so every pixel must belong to the plot area. Any axis labels, padding,
+    or colorbars would cause overlay misalignment.
 
     Returns the absolute path to the saved image.
     """
@@ -65,7 +66,7 @@ def save_spectrogram_image(
     vmin = max(vmax - 35, mel_spec_db.min())
 
     fig, ax = plt.subplots(1, 1, figsize=figsize)
-    img = librosa.display.specshow(
+    librosa.display.specshow(
         mel_spec_db,
         sr=sample_rate,
         hop_length=hop_length,
@@ -77,15 +78,12 @@ def save_spectrogram_image(
         vmin=vmin,
         vmax=vmax,
     )
-    fig.colorbar(img, ax=ax, format="%+2.0f dB")
-    ax.set_title("Mel Spectrogram — AuscultAI", fontsize=14, fontweight="bold")
-    ax.set_xlabel("Time (s)")
-    ax.set_ylabel("Frequency (Hz)")
-    ax.grid(True, axis="x", alpha=0.3, linestyle="--")
+    ax.set_axis_off()
+    fig.subplots_adjust(left=0, right=1, top=1, bottom=0)
 
     output = Path(output_path).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(str(output), dpi=200, bbox_inches="tight")
+    fig.savefig(str(output), dpi=200, pad_inches=0)
     plt.close(fig)
 
     return str(output)

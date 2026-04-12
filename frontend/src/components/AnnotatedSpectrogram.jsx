@@ -1,6 +1,6 @@
-import { useRef, useState, useEffect } from "react"
+import { useRef, useState, useEffect, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Activity, Info } from "lucide-react"
+import { Activity, Play, Pause, Volume2 } from "lucide-react"
 
 const SIGNIFICANCE_COLORS = {
   abnormal: { border: "rgba(239, 68, 68, 0.85)", bg: "rgba(239, 68, 68, 0.15)", text: "#ef4444", glow: "rgba(239, 68, 68, 0.3)" },
@@ -42,7 +42,7 @@ function filterFindings(findings) {
   })
 }
 
-function OverlayBox({ finding, containerSize, isHovered, onHover, onLeave }) {
+function OverlayBox({ finding, containerSize, isHovered, isActive, onHover, onLeave, onClick }) {
   if (!finding.region || !containerSize.width) return null
 
   const { time_start, time_end, freq_low, freq_high } = finding.region
@@ -57,8 +57,12 @@ function OverlayBox({ finding, containerSize, isHovered, onHover, onLeave }) {
     <motion.div
       onMouseEnter={onHover}
       onMouseLeave={onLeave}
+      onClick={onClick}
       initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
+      animate={{
+        opacity: 1,
+        scale: isActive ? 1.03 : 1,
+      }}
       transition={{ duration: 0.3 }}
       style={{
         position: "absolute",
@@ -67,12 +71,12 @@ function OverlayBox({ finding, containerSize, isHovered, onHover, onLeave }) {
         width: Math.max(width, 8),
         height: Math.max(height, 8),
         border: `2px solid ${colors.border}`,
-        background: isHovered ? colors.bg : `${colors.bg.replace(/[\d.]+\)$/, "0.05)")}`,
+        background: (isHovered || isActive) ? colors.bg : `${colors.bg.replace(/[\d.]+\)$/, "0.05)")}`,
         borderRadius: 4,
         cursor: "pointer",
         transition: "background 0.2s, box-shadow 0.2s",
-        zIndex: isHovered ? 10 : 1,
-        boxShadow: isHovered ? `0 0 12px ${colors.glow}, inset 0 0 8px ${colors.glow}` : "none",
+        zIndex: (isHovered || isActive) ? 10 : 1,
+        boxShadow: (isHovered || isActive) ? `0 0 14px ${colors.glow}, inset 0 0 10px ${colors.glow}` : "none",
       }}
     >
       {/* Animated corner markers */}
@@ -168,12 +172,24 @@ function OverlayBox({ finding, containerSize, isHovered, onHover, onLeave }) {
   )
 }
 
-export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
+function formatTime(sec) {
+  if (!isFinite(sec) || sec < 0) return "0:00"
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${s.toString().padStart(2, "0")}`
+}
+
+export default function AnnotatedSpectrogram({ spectrogramUrl, findings, audioUrl }) {
   const containerRef = useRef(null)
+  const audioRef = useRef(null)
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 })
   const [hoveredIndex, setHoveredIndex] = useState(null)
   const [imageLoaded, setImageLoaded] = useState(false)
   const [imageError, setImageError] = useState(false)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const playheadPct = duration > 0 ? (currentTime / duration) * 100 : 0
 
   const handleImageLoad = (e) => {
     const img = e.target
@@ -192,10 +208,67 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
     return () => window.removeEventListener("resize", handleResize)
   }, [])
 
+  // Audio element wiring
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    const onTime = () => setCurrentTime(audio.currentTime)
+    const onMeta = () => setDuration(audio.duration || 0)
+    const onPlay = () => setIsPlaying(true)
+    const onPause = () => setIsPlaying(false)
+    const onEnd = () => setIsPlaying(false)
+    audio.addEventListener("timeupdate", onTime)
+    audio.addEventListener("loadedmetadata", onMeta)
+    audio.addEventListener("play", onPlay)
+    audio.addEventListener("pause", onPause)
+    audio.addEventListener("ended", onEnd)
+    return () => {
+      audio.removeEventListener("timeupdate", onTime)
+      audio.removeEventListener("loadedmetadata", onMeta)
+      audio.removeEventListener("play", onPlay)
+      audio.removeEventListener("pause", onPause)
+      audio.removeEventListener("ended", onEnd)
+    }
+  }, [audioUrl])
+
+  const togglePlay = useCallback(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (audio.paused) audio.play().catch(() => {})
+    else audio.pause()
+  }, [])
+
+  const seekToPct = useCallback((pct) => {
+    const audio = audioRef.current
+    if (!audio || !isFinite(audio.duration)) return
+    audio.currentTime = Math.max(0, Math.min(audio.duration, (pct / 100) * audio.duration))
+  }, [])
+
+  const playFindingRegion = useCallback((finding) => {
+    const audio = audioRef.current
+    if (!audio || !finding?.region || !isFinite(audio.duration)) return
+    const startPct = finding.region.time_start ?? 0
+    audio.currentTime = Math.max(0, (startPct / 100) * audio.duration)
+    audio.play().catch(() => {})
+  }, [])
+
+  const handleProgressClick = useCallback((e) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const pct = ((e.clientX - rect.left) / rect.width) * 100
+    seekToPct(pct)
+  }, [seekToPct])
+
   const rawFindings = findings?.spectrogram_findings || []
   const spectrogramFindings = filterFindings(rawFindings)
   const filteredCount = rawFindings.length - spectrogramFindings.length
   const hasFindings = spectrogramFindings.length > 0
+
+  // A box is "active" when the playhead is within its time range and audio is playing
+  const isBoxActive = (finding) => {
+    if (!isPlaying || !finding?.region) return false
+    const { time_start, time_end } = finding.region
+    return playheadPct >= time_start && playheadPct <= time_end
+  }
 
   return (
     <div className="spectrogram-container">
@@ -226,11 +299,64 @@ export default function AnnotatedSpectrogram({ spectrogramUrl, findings }) {
             finding={finding}
             containerSize={containerSize}
             isHovered={hoveredIndex === i}
+            isActive={isBoxActive(finding)}
             onHover={() => setHoveredIndex(i)}
             onLeave={() => setHoveredIndex(null)}
+            onClick={(e) => {
+              e.stopPropagation()
+              playFindingRegion(finding)
+            }}
           />
         ))}
+
+        {/* Playhead cursor */}
+        {audioUrl && imageLoaded && duration > 0 && (
+          <div
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: `${playheadPct}%`,
+              width: 2,
+              background: "linear-gradient(180deg, rgba(90,154,110,0) 0%, #5a9a6e 20%, #5a9a6e 80%, rgba(90,154,110,0) 100%)",
+              boxShadow: "0 0 8px rgba(90,154,110,0.6)",
+              pointerEvents: "none",
+              zIndex: 5,
+              transition: "left 0.08s linear",
+            }}
+          />
+        )}
       </div>
+
+      {/* Audio Player Bar */}
+      {audioUrl && (
+        <div className="spectrogram-audio-player">
+          <audio ref={audioRef} src={audioUrl} preload="metadata" />
+          <button
+            type="button"
+            className="spectrogram-audio-btn"
+            onClick={(e) => { e.stopPropagation(); togglePlay() }}
+            aria-label={isPlaying ? "Pause" : "Play"}
+          >
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+          <span className="spectrogram-audio-time">{formatTime(currentTime)}</span>
+          <div
+            className="spectrogram-audio-progress"
+            onClick={(e) => { e.stopPropagation(); handleProgressClick(e) }}
+            role="slider"
+            aria-label="Audio progress"
+            aria-valuenow={Math.round(playheadPct)}
+          >
+            <div
+              className="spectrogram-audio-progress-fill"
+              style={{ width: `${playheadPct}%` }}
+            />
+          </div>
+          <span className="spectrogram-audio-time">{formatTime(duration)}</span>
+          <Volume2 size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+        </div>
+      )}
 
       {/* Meta info bar */}
       <div className="spectrogram-meta-bar">

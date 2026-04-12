@@ -150,6 +150,63 @@
   flex-shrink: 0;
 }
 
+/* Audio player bar */
+.spectrogram-audio-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-top: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.spectrogram-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent, #5a9a6e);
+  color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.spectrogram-audio-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 2px 8px rgba(90, 154, 110, 0.35);
+}
+
+.spectrogram-audio-time {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  min-width: 32px;
+}
+
+.spectrogram-audio-progress {
+  flex: 1;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+}
+
+.spectrogram-audio-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #5a9a6e, #7ab58c);
+  border-radius: 3px;
+  transition: width 0.08s linear;
+}
+
 /* No findings fallback */
 .spectrogram-no-findings {
   display: flex;
